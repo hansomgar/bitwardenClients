@@ -30,11 +30,4 @@ export abstract class PasskeyAutoAllowServiceAbstraction {
    */
   abstract setDuration(duration: PasskeyAutoAllowDuration): Promise<void>;
 
-  /**
-   * Whether a notice about this relying party may be shown now. Callers use it to avoid
-   * repeating the message when a site re-runs WebAuthn in a loop.
-   *
-   * Throttled per site to one message a minute.
-   */
-  abstract shouldNotify(rpId: string): boolean;
 }

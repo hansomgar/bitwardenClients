@@ -376,10 +376,6 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     try {
       const { site, userName } = info;
 
-      if (!this.passkeyAutoAllowService.shouldNotify(site)) {
-        return;
-      }
-
       const remainingMinutes = Math.max(
         1,
         Math.ceil((await firstValueFrom(this.passkeyAutoAllowService.remainingMs$)) / 60_000),

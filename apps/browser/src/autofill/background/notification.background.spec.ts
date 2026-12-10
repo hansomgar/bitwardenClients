@@ -456,6 +456,44 @@ describe("NotificationBackground", () => {
       await expect(pending).resolves.toBe("continue");
     });
 
+    it("still closes the bar when the close button is pressed after the window elapsed", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+      const requestId = requestIdFromBar();
+
+      jest.advanceTimersByTime(3000);
+      await expect(pending).resolves.toBe("continue");
+      (BrowserApi.tabSendMessageData as jest.Mock).mockClear();
+
+      // The request is gone, but the user can still dismiss the bar.
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId, decision: "manual" } } as any,
+        { tab } as chrome.runtime.MessageSender,
+      );
+
+      expect(BrowserApi.tabSendMessageData).toHaveBeenCalledWith(tab, "closeNotificationBar");
+    });
+
+    it("closes the question before settling, so the result notice cannot be closed by a late close", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+      const requestId = requestIdFromBar();
+      (BrowserApi.tabSendMessageData as jest.Mock).mockClear();
+
+      const order: string[] = [];
+      (BrowserApi.tabSendMessageData as jest.Mock).mockImplementation(async (_t, command) => {
+        order.push(command);
+      });
+
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId, decision: "continue" } } as any,
+        { tab } as chrome.runtime.MessageSender,
+      );
+      await pending;
+
+      expect(order[0]).toBe("closeNotificationBar");
+    });
+
     it("falls back to the picker when the question cannot reach the page", async () => {
       (BrowserApi.tabSendMessageData as jest.Mock).mockRejectedValue(new Error("no receiver"));
 

@@ -1,4 +1,4 @@
-import { render } from "lit";
+import { nothing, render } from "lit";
 
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
@@ -288,6 +288,10 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
 
     const answer = (decision: "continue" | "manual") => {
       stopTicker();
+      // Clear the card straight away. The drain is a CSS animation that would keep running on
+      // its own, and waiting for the background round trip would leave the question visible
+      // after it has already been answered.
+      render(nothing, document.body);
       sendPlatformMessage({
         command: "bgPasskeyAutoAllowDecision",
         data: { requestId: params.requestId, decision },

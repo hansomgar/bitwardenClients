@@ -96,20 +96,4 @@ describe("PasskeyAutoAllowService", () => {
       });
     });
   });
-
-  describe("shouldNotify", () => {
-    it("allows the first notice for a site", () => {
-      expect(service.shouldNotify("github.com")).toBe(true);
-    });
-
-    it("throttles repeats for the same site", () => {
-      expect(service.shouldNotify("github.com")).toBe(true);
-      expect(service.shouldNotify("github.com")).toBe(false);
-    });
-
-    it("treats different sites independently", () => {
-      expect(service.shouldNotify("github.com")).toBe(true);
-      expect(service.shouldNotify("example.com")).toBe(true);
-    });
-  });
 });

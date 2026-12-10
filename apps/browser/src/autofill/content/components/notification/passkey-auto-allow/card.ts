@@ -1,8 +1,28 @@
 import { css } from "@emotion/css";
 
-import { Theme } from "@bitwarden/common/platform/enums";
+import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 
 import { spacing, themes } from "../../constants/styles";
+import { componentClassPrefix as notificationHeaderClassPrefix } from "../header";
+
+/**
+ * Green for a completed action.
+ *
+ * The light theme's `success` tokens are a copy of its `info` tokens upstream, so they render
+ * blue; a literal green is used there instead. The dark theme's success token is already green.
+ */
+const successText = (theme: Theme) =>
+  theme === ThemeTypes.Dark ? themes[theme].success["600"] : `rgba(11, 111, 21)`;
+
+/**
+ * Tints the header title green. Scoped to the header's own class so the close button and body
+ * text keep their normal colours.
+ */
+export const passkeySuccessHeaderStyles = (theme: Theme) => css`
+  [class*="${notificationHeaderClassPrefix}-"] span {
+    color: ${successText(theme)};
+  }
+`;
 
 /**
  * Shared card shell for the passkey notices.

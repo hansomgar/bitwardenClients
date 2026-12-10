@@ -101,7 +101,6 @@ const passkeyAutoAllowService = {
   remainingMs$: of(0),
   isActive: jest.fn().mockResolvedValue(false),
   setDuration: jest.fn().mockResolvedValue(undefined),
-  shouldNotify: jest.fn().mockReturnValue(true),
 } as unknown as PasskeyAutoAllowServiceAbstraction;  const policyService = mock<PolicyService>();
   const phishingDetectionSettingsService = mock<PhishingDetectionSettingsServiceAbstraction>();
   const pinServiceAbstraction = mock<PinServiceAbstraction>();

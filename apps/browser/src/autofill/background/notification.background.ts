@@ -621,6 +621,10 @@ export default class NotificationBackground {
   /**
    * Applies an answer from the pre-allow question, ignoring answers that do not come from the
    * tab the question was raised on.
+   *
+   * The question bar is closed before the request is settled, and the close is awaited: settling
+   * first would let the result notice open while this close was still in flight, and the late
+   * close would then dismiss the result notice instead.
    */
   private async handlePasskeyAutoAllowDecision(
     message: NotificationBackgroundExtensionMessage,
@@ -629,23 +633,20 @@ export default class NotificationBackground {
     const data = message.data as
       | { requestId?: string; decision?: PasskeyAutoAllowDecision }
       | undefined;
-    if (!data?.requestId) {
-      return;
-    }
 
-    const pending = this.pendingPasskeyAutoAllowDecisions.get(data.requestId);
-    if (pending == null || sender.tab?.id !== pending.tabId) {
-      return;
-    }
+    const pending = data?.requestId
+      ? this.pendingPasskeyAutoAllowDecisions.get(data.requestId)
+      : undefined;
+    const fromExpectedTab = pending != null && sender.tab?.id === pending.tabId;
 
-    const decision: PasskeyAutoAllowDecision = data.decision === "manual" ? "manual" : "continue";
-    pending.settle(decision);
+    // Always dismiss the bar, even when the request already settled. Otherwise pressing the
+    // close button after the window elapsed would leave the question stuck on the page.
+    await this.withSenderTab(sender, (tab) =>
+      BrowserApi.tabSendMessageData(tab, "closeNotificationBar"),
+    );
 
-    if (decision === "manual") {
-      // The picker popout is about to open; clear the question so it does not linger behind it.
-      await this.withSenderTab(sender, (tab) =>
-        BrowserApi.tabSendMessageData(tab, "closeNotificationBar"),
-      );
+    if (fromExpectedTab) {
+      pending.settle(data.decision === "manual" ? "manual" : "continue");
     }
   }
 

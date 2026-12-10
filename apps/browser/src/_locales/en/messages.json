@@ -6888,7 +6888,7 @@
     }
   },
   "passkeyAutoAllowNoticeTitle": {
-    "message": "Passkey auto-allow"
+    "message": "PassKey auto-allowed"
   },
   "passkeyAutoAllowDismiss": {
     "message": "Dismiss"

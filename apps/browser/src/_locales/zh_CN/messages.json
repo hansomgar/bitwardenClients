@@ -6879,7 +6879,7 @@
     }
   },
   "passkeyAutoAllowNoticeTitle": {
-    "message": "PassKey 自动允许"
+    "message": "PassKey已自动允许"
   },
   "passkeyAutoAllowDismiss": {
     "message": "关闭"

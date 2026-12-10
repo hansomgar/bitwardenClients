@@ -9,9 +9,6 @@ import {
   PASSKEY_AUTO_ALLOW_DURATION_MS,
 } from "./passkey-auto-allow.types";
 
-/** How long to suppress repeat auto-allow notices for the same relying party. */
-const NOTICE_THROTTLE_MS = 60_000;
-
 /**
  * {@link PasskeyAutoAllowServiceAbstraction}
  *
@@ -43,9 +40,6 @@ export class PasskeyAutoAllowService implements PasskeyAutoAllowServiceAbstracti
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
-  /** Last notice time per relying party, used to throttle repeated messages. */
-  private readonly lastNoticeAt = new Map<string, number>();
-
   constructor(private readonly stateProvider: StateProvider) {}
 
   async isActive(): Promise<boolean> {
@@ -66,19 +60,5 @@ export class PasskeyAutoAllowService implements PasskeyAutoAllowServiceAbstracti
     }
 
     await this.expiresAtState.update(() => Date.now() + windowMs);
-  }
-
-  /**
-   * Whether a notice about this relying party may be shown now. Callers use it to avoid
-   * repeating the message when a site re-runs WebAuthn in a loop.
-   */
-  shouldNotify(rpId: string): boolean {
-    const now = Date.now();
-    const last = this.lastNoticeAt.get(rpId);
-    if (last != null && now - last < NOTICE_THROTTLE_MS) {
-      return false;
-    }
-    this.lastNoticeAt.set(rpId, now);
-    return true;
   }
 }

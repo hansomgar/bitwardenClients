@@ -10,6 +10,7 @@ import {
   passkeyCardStyles,
   passkeyMetaStyles,
   passkeySubjectStyles,
+  passkeySuccessHeaderStyles,
 } from "./card";
 import {
   PasskeyAutoAllowNotificationParams,
@@ -55,7 +56,7 @@ export function PasskeyAutoAllowNotification({
 
   return html`
     <div
-      class=${passkeyCardStyles(theme)}
+      class="${passkeyCardStyles(theme)} ${passkeySuccessHeaderStyles(theme)}"
       data-testid=${notificationTestId}
       data-notification-type=${type}
     >
