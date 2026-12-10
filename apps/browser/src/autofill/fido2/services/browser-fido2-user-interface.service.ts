@@ -14,28 +14,32 @@ import {
   throwError,
 } from "rxjs";
 
-import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
-import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { PasskeyAutoAllowServiceAbstraction } from "@bitwarden/common/auth/passkey-auto-allow";
-import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { UserRequestedFallbackAbortReason } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
-import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
-import { SystemNotificationsService } from "@bitwarden/common/platform/system-notifications";
 import {
   Fido2UserInterfaceService as Fido2UserInterfaceServiceAbstraction,
   Fido2UserInterfaceSession,
   NewCredentialParams,
   PickCredentialParams,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-user-interface.service.abstraction";
+import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { SystemNotificationsService } from "@bitwarden/common/platform/system-notifications";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 
 import { BrowserApi } from "../../../platform/browser/browser-api";
 import { fromChromeEvent } from "../../../platform/browser/from-chrome-event";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
 import { closeFido2Popout, openFido2Popout } from "../../../vault/popup/utils/vault-popout-window";
+// Type-only import: `NotificationBackground` already depends on `Fido2Background`, so a value
+// import here would form a cycle. Only the type is needed — the instance arrives through a
+// getter supplied by `main.background.ts`.
+import type NotificationBackground from "../../background/notification.background";
 
 const BrowserFido2MessageName = "BrowserFido2UserInterfaceServiceMessage";
 
@@ -132,6 +136,9 @@ export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServi
     private systemNotificationService: SystemNotificationsService,
     private i18nService: I18nService,
     private accountService: AccountService,
+    // Resolved lazily: `NotificationBackground` is constructed after this service, so a direct
+    // reference would not exist yet. It is only read during a ceremony, long after startup.
+    private getNotificationBackground: () => NotificationBackground,
   ) {}
 
   async newSession(
@@ -148,6 +155,7 @@ export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServi
       this.systemNotificationService,
       this.i18nService,
       this.accountService,
+      this.getNotificationBackground,
       abortController,
     );
   }
@@ -163,6 +171,7 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     systemNotificationService: SystemNotificationsService,
     i18nService: I18nService,
     accountService: AccountService,
+    getNotificationBackground: () => NotificationBackground,
     abortController?: AbortController,
   ): Promise<BrowserFido2UserInterfaceSession> {
     return new BrowserFido2UserInterfaceSession(
@@ -174,6 +183,7 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
       systemNotificationService,
       i18nService,
       accountService,
+      getNotificationBackground,
       abortController,
     );
   }
@@ -216,6 +226,7 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     private readonly systemNotificationService: SystemNotificationsService,
     private readonly i18nService: I18nService,
     private readonly accountService: AccountService,
+    private readonly getNotificationBackground: () => NotificationBackground,
     readonly abortController = new AbortController(),
     readonly sessionId = Utils.newGuid(),
   ) {
@@ -315,11 +326,18 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     try {
       const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
       const cipher = await this.cipherService.get(cipherId, userId);
-      const passkey = cipher?.login?.fido2Credentials?.[0];
+      if (cipher == null) {
+        return;
+      }
 
-      // `rpId` and `userName` are encrypted strings on the domain model; coerce for display.
-      const site = String(passkey?.rpId ?? this.tab?.url ?? "");
-      const userName = passkey?.userName != null ? String(passkey.userName) : null;
+      // `cipherService.get` returns the domain model, whose `rpId` / `userName` are `EncString`
+      // objects; rendering those yields "[object Object]". Decrypting yields the view, where
+      // both fields are plain strings.
+      const cipherView = await this.cipherService.decrypt(cipher, userId);
+      const passkey = cipherView?.login?.fido2Credentials?.[0];
+
+      const site = passkey?.rpId || this.tab?.url || "";
+      const userName = passkey?.userName ?? null;
 
       if (!this.passkeyAutoAllowService.shouldNotify(site)) {
         return;
@@ -331,13 +349,13 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
       );
 
       const shownInPage =
-        this.tab?.id != null &&
-        (await BrowserApi.sendMessageWithResponse<boolean>("bgShowPasskeyAutoAllowNotice", {
-          tabId: this.tab.id,
+        this.tab != null &&
+        (await this.getNotificationBackground().showPasskeyAutoAllowNotice(
+          this.tab,
           site,
-          account: userName,
+          userName,
           remainingMinutes,
-        }));
+        ));
 
       if (shownInPage) {
         return;

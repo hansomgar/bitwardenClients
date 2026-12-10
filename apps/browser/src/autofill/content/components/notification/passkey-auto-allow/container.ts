@@ -5,7 +5,7 @@ import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 
 import { I18n } from "../../common-types";
 import { spacing, themes } from "../../constants/styles";
-import { NotificationHeader, componentClassPrefix as headerPrefix } from "../header";
+import { NotificationHeader } from "../header";
 
 import {
   PasskeyAutoAllowNotificationParams,

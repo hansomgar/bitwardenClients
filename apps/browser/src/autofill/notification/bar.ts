@@ -7,10 +7,10 @@ import type { FolderView } from "@bitwarden/common/vault/models/view/folder.view
 import { NotificationCipherData } from "../content/components/cipher/types";
 import { CollectionView, I18n, OrgView } from "../content/components/common-types";
 import { AtRiskNotification } from "../content/components/notification/at-risk-password/container";
-import { PasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/container";
-import { isPasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/types";
 import { NotificationConfirmationContainer } from "../content/components/notification/confirmation/container";
 import { NotificationContainer } from "../content/components/notification/container";
+import { PasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/container";
+import { isPasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/types";
 import { selectedCipher as selectedCipherSignal } from "../content/components/signals/selected-cipher";
 import { selectedFolder as selectedFolderSignal } from "../content/components/signals/selected-folder";
 import { selectedVault as selectedVaultSignal } from "../content/components/signals/selected-vault";
@@ -249,14 +249,7 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
 
   // Handle PasskeyAutoAllowNotification render
   if (isPasskeyAutoAllowNotification(notificationBarIframeInitData)) {
-    // This bar only reports something already done, so it must not require a dismissal —
-    // it slides away on its own while the user continues the sign-in flow.
-    globalThis.setTimeout(
-      () => sendPlatformMessage({ command: "bgCloseNotificationBar" }),
-      PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS,
-    );
-
-    return render(
+    render(
       PasskeyAutoAllowNotification({
         ...notificationBarIframeInitData,
         theme: resolvedTheme,
@@ -267,6 +260,22 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
       }),
       document.body,
     );
+
+    // The container is sized for the taller save-login bar, so report this bar's real height
+    // once it is in the DOM. Otherwise the notice sits inside a mostly empty box.
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    if (height > 0) {
+      sendPlatformMessage({ command: "bgAdjustNotificationBar", data: { height } });
+    }
+
+    // This bar only reports something already done, so it must not require a dismissal —
+    // it slides away on its own while the user continues the sign-in flow.
+    globalThis.setTimeout(
+      () => sendPlatformMessage({ command: "bgCloseNotificationBar" }),
+      PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS,
+    );
+
+    return;
   }
 
   // Handle AtRiskPasswordNotification render

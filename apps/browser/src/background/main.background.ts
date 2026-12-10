@@ -1441,6 +1441,8 @@ export default class MainBackground {
       this.systemNotificationService,
       this.i18nService,
       this.accountService,
+      // Passed as a getter because `notificationBackground` is constructed further down.
+      () => this.notificationBackground,
     );
     this.fido2AuthenticatorService = new Fido2AuthenticatorService(
       this.cipherService,

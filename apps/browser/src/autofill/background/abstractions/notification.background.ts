@@ -121,7 +121,7 @@ export type NotificationBackgroundExtensionMessage = {
 
 type BackgroundMessageParam = { message: NotificationBackgroundExtensionMessage };
 type BackgroundSenderParam = { sender: chrome.runtime.MessageSender };
-export type BackgroundOnMessageHandlerParams = BackgroundMessageParam & BackgroundSenderParam;
+type BackgroundOnMessageHandlerParams = BackgroundMessageParam & BackgroundSenderParam;
 
 export type NotificationBackgroundExtensionMessageHandlers = {
   [key: string]: CallableFunction;
