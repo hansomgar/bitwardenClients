@@ -6848,7 +6848,13 @@
     "message": "Permanently"
   },
   "passkeyAutoAllowRemaining": {
-    "message": "$COUNT$ minutes remaining"
+    "message": "$COUNT$ minutes remaining",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "27"
+      }
+    }
   },
   "passkeyAutoAllowLessThanMinute": {
     "message": "Less than a minute remaining"
@@ -6860,10 +6866,26 @@
     "message": "Sites with a saved passkey will not prompt for confirmation during this window. Auto-allow applies only when exactly one passkey matches the site; with several accounts you still choose which one to use."
   },
   "passkeyAutoAllowNotice": {
-    "message": "Auto-allowed PassKey for $SITE$ ($ACCOUNT$)"
+    "message": "Auto-allowed PassKey for $SITE$ ($ACCOUNT$)",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      },
+      "account": {
+        "content": "$2",
+        "example": "dev@example.com"
+      }
+    }
   },
   "passkeyAutoAllowNoticeNoUser": {
-    "message": "Auto-allowed PassKey for $SITE$"
+    "message": "Auto-allowed PassKey for $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      }
+    }
   },
   "passkeyAutoAllowNoticeTitle": {
     "message": "Passkey auto-allow"
@@ -6872,6 +6894,12 @@
     "message": "Dismiss"
   },
   "passkeyAutoAllowRemainingShort": {
-    "message": "$COUNT$ minutes remaining"
+    "message": "$COUNT$ minutes remaining",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "27"
+      }
+    }
   }
 }

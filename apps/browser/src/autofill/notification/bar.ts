@@ -94,6 +94,7 @@ function getI18n() {
     updateLoginAction: chrome.i18n.getMessage("updateLoginAction"),
     vault: chrome.i18n.getMessage("vault"),
     view: chrome.i18n.getMessage("view"),
+    passkeyAutoAllowNoticeTitle: chrome.i18n.getMessage("passkeyAutoAllowNoticeTitle"),
   };
 }
 

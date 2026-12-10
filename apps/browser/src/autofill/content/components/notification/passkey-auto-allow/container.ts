@@ -65,11 +65,16 @@ export function PasskeyAutoAllowNotification({
 }: PasskeyAutoAllowNotificationProps) {
   const { site, account, remainingMinutes } = params;
 
+  // `chrome.i18n.getMessage` performs the placeholder substitution, so the values are passed
+  // here rather than being spliced into the template in this file. Doing it any other way
+  // would leave the raw `$SITE$` marker visible to the user.
   const message = account
-    ? i18n.passkeyAutoAllowNotice.replace("$SITE$", site).replace("$ACCOUNT$", account)
-    : i18n.passkeyAutoAllowNoticeNoUser.replace("$SITE$", site);
+    ? chrome.i18n.getMessage("passkeyAutoAllowNotice", [site, account])
+    : chrome.i18n.getMessage("passkeyAutoAllowNoticeNoUser", [site]);
 
-  const remaining = i18n.passkeyAutoAllowRemaining.replace("$COUNT$", String(remainingMinutes));
+  const remaining = chrome.i18n.getMessage("passkeyAutoAllowRemaining", [
+    String(remainingMinutes),
+  ]);
 
   return html`
     <div
