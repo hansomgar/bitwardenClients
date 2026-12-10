@@ -3,6 +3,8 @@ export type AutofillInlineMenuIframeExtensionMessage = {
   styles?: Partial<CSSStyleDeclaration>;
   theme?: string;
   portKey?: string;
+  /** Auth token issued with the init message; required by the iframe on later messages. */
+  token?: string;
   generatedPassword?: string;
   refreshPassword?: boolean;
   showAnimations?: boolean;

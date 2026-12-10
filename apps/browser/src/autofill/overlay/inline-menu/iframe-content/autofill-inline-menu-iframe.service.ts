@@ -14,6 +14,8 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   private readonly sendExtensionMessage = sendExtensionMessage;
   private port: chrome.runtime.Port | null = null;
   private portKey?: string;
+  /** Token from the init message; the iframe requires it on every subsequent message. */
+  private initToken?: string;
   private readonly extensionOrigin: string;
   private iframeMutationObserver: MutationObserver;
   /**
@@ -231,6 +233,9 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
    */
   private initAutofillInlineMenu(message: AutofillInlineMenuIframeExtensionMessage) {
     this.portKey = message.portKey;
+    // The iframe rejects any non-init message whose token does not match the one it was
+    // initialised with. Remember it so locally originated messages can pass that check.
+    this.initToken = message.token;
     this.showAnimations = message.showAnimations ?? true;
     if (message.command === "initAutofillInlineMenuList") {
       this.initAutofillInlineMenuList(message);
@@ -279,9 +284,11 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
    *
    * Used for narrowing the list while typing: the iframe already holds the full list, so a
    * background round trip would only add latency to every keystroke.
+   *
+   * Carries the init token because the iframe drops any non-init message that lacks it.
    */
   postMessageToInlineMenuIframe(message: Record<string, unknown>) {
-    this.postMessageToIFrame(message);
+    this.postMessageToIFrame({ token: this.initToken, ...message });
   }
 
   /**

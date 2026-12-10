@@ -266,6 +266,34 @@ describe("AutofillInlineMenuIframeService", () => {
           ).toHaveBeenCalledWith(message, autofillInlineMenuIframeService["extensionOrigin"]);
         });
 
+        describe("locally originated messages", () => {
+          it("carries the init token, without which the iframe drops the message", () => {
+            sendPortMessage(portSpy, {
+              command: "initAutofillInlineMenuList",
+              theme: ThemeTypes.Light,
+              token: "init-token",
+              portKey: "port-key",
+            });
+            const postMessageSpy = autofillInlineMenuIframeService["iframe"].contentWindow
+              ?.postMessage as jest.Mock;
+            postMessageSpy.mockClear();
+
+            autofillInlineMenuIframeService.postMessageToInlineMenuIframe({
+              command: "narrowAutofillInlineMenuList",
+              value: "ah",
+            });
+
+            expect(postMessageSpy).toHaveBeenCalledWith(
+              expect.objectContaining({
+                command: "narrowAutofillInlineMenuList",
+                value: "ah",
+                token: "init-token",
+              }),
+              autofillInlineMenuIframeService["extensionOrigin"],
+            );
+          });
+        });
+
         it("sets a light theme based on the user's system preferences", () => {
           window.matchMedia = jest.fn(() => mock<MediaQueryList>({ matches: false }));
           const message = {
