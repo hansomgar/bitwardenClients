@@ -38,8 +38,8 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { TotpService } from "@bitwarden/common/vault/abstractions/totp.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
-import { VaultListSortOrder } from "@bitwarden/common/vault/enums/vault-list-sort-order.enum";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
+import { VaultListSortOrder } from "@bitwarden/common/vault/enums/vault-list-sort-order.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
 import { CredentialGeneratorService } from "@bitwarden/generator-core";
@@ -2282,6 +2282,53 @@ describe("OverlayBackground", () => {
         await flushPromises();
 
         expect(sentCiphers()).toBeUndefined();
+      });
+
+      it("reuses the cached list instead of rebuilding it on every keystroke", async () => {
+        const cached = [cipherData("ahansogar@outlook.com"), cipherData("bhsoga@outlook.com")];
+        overlayBackground["lastInlineMenuCipherData"] = cached;
+        const rebuildSpy = (overlayBackground as any).getInlineMenuCipherData as jest.Mock;
+        rebuildSpy.mockClear();
+
+        for (const value of ["a", "ah", "aha", "ahan"]) {
+          sendMockExtensionMessage(
+            { command: "filterAutofillInlineMenuByInput", value },
+            sender,
+            sendResponse,
+          );
+          await flushPromises();
+        }
+
+        expect(rebuildSpy).not.toHaveBeenCalled();
+      });
+
+      it("asks the list to reuse its rendered rows when narrowing", async () => {
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "ah" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        const call = (listPortSpy.postMessage as jest.Mock).mock.calls.find(
+          ([m]) => m.command === "updateAutofillInlineMenuListCiphers",
+        );
+        expect(call[0].isNarrowingUpdate).toBe(true);
+      });
+
+      it("falls back to building the list when nothing is cached yet", async () => {
+        overlayBackground["lastInlineMenuCipherData"] = [];
+        const rebuildSpy = (overlayBackground as any).getInlineMenuCipherData as jest.Mock;
+        rebuildSpy.mockClear();
+
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "ah" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(rebuildSpy).toHaveBeenCalled();
       });
     });
 

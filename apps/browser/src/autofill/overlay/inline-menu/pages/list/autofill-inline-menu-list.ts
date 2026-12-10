@@ -542,12 +542,25 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private updateListItems({
     ciphers = [],
     showInlineMenuAccountCreation = false,
+    isNarrowingUpdate = false,
   }: UpdateAutofillInlineMenuListCiphersParams) {
     if (this.isPasskeyAuthInProgress) {
       return;
     }
 
-    this.ciphers = this.getFilteredCiphersForTotpField(ciphers);
+    const filtered = this.getFilteredCiphersForTotpField(ciphers);
+
+    // Narrowing while the user types reuses the rows already on screen. Rebuilding them would
+    // re-create every icon and reset the scroll position on each keystroke, which reads as
+    // flicker rather than filtering.
+    if (isNarrowingUpdate && this.ciphersList?.isConnected && filtered.length) {
+      this.ciphers = filtered;
+      this.showInlineMenuAccountCreation = false;
+      this.narrowExistingListItems(filtered);
+      return;
+    }
+
+    this.ciphers = filtered;
     this.currentCipherIndex = 0;
     this.showInlineMenuAccountCreation = showInlineMenuAccountCreation;
     this.resetInlineMenuContainer();
@@ -577,6 +590,52 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.inlineMenuListContainer.appendChild(addNewLoginButtonContainer);
     this.inlineMenuListContainer.classList.add("inline-menu-list-container--with-new-item-button");
     this.newItemButtonElement.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
+  }
+
+  /**
+   * Reorders and prunes the rows already rendered so they match the narrowed set.
+   *
+   * Existing nodes are moved rather than rebuilt, so icons are not re-fetched and the browser
+   * only paints the rows that actually changed. Sequence numbers are re-stamped because removing
+   * rows shifts them.
+   */
+  private narrowExistingListItems(ciphers: InlineMenuCipherData[]) {
+    const existing = new Map<string, HTMLElement>();
+    for (const child of Array.from(this.ciphersList.children) as HTMLElement[]) {
+      const key = child.dataset.cipherKey;
+      if (key) {
+        existing.set(key, child);
+      } else {
+        // Headings belong to the full list; a narrowed result is a flat set of matches.
+        child.remove();
+      }
+    }
+    this.passkeysHeadingElement = null;
+    this.loginHeadingElement = null;
+
+    const keep = new Set(ciphers.map((cipher) => cipher.id));
+    for (const [key, node] of existing) {
+      if (!keep.has(key)) {
+        node.remove();
+      }
+    }
+
+    ciphers.forEach((cipher, index) => {
+      let node = existing.get(cipher.id);
+      if (!node) {
+        node = this.buildInlineMenuListActionsItem(cipher, index + 1);
+      } else {
+        const indexElement = node.querySelector(".cipher-index");
+        if (indexElement) {
+          indexElement.textContent = `${index + 1}.`;
+        }
+      }
+      // appendChild moves an already-attached node, so this both inserts and reorders.
+      this.ciphersList.appendChild(node);
+    });
+
+    this.currentCipherIndex = ciphers.length;
+    this.toggleScrollClass();
   }
 
   /**
@@ -902,6 +961,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const inlineMenuListActionsItem = globalThis.document.createElement("li");
     inlineMenuListActionsItem.setAttribute("role", "listitem");
     inlineMenuListActionsItem.classList.add("inline-menu-list-actions-item");
+    // Stable identity so narrowing can move this row instead of rebuilding it.
+    inlineMenuListActionsItem.dataset.cipherKey = cipher.id;
     inlineMenuListActionsItem.appendChild(cipherContainerElement);
 
     if (this.showPasskeysLabels && cipher.login?.passkey) {

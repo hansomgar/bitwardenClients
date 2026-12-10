@@ -8,6 +8,11 @@ type AutofillInlineMenuListMessage = { command: string };
 export type UpdateAutofillInlineMenuListCiphersParams = {
   ciphers: InlineMenuCipherData[];
   showInlineMenuAccountCreation?: boolean;
+  /**
+   * Set when the list is being narrowed by typed text. The rendered rows are reused instead of
+   * rebuilt, so filtering does not re-fetch icons or reset the scroll position.
+   */
+  isNarrowingUpdate?: boolean;
 };
 
 export type UpdateAutofillInlineMenuListCiphersMessage = AutofillInlineMenuListMessage &

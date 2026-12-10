@@ -149,6 +149,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuListPort: chrome.runtime.Port | null = null;
   private inlineMenuListMessageConnectorPort: chrome.runtime.Port | null = null;
   private inlineMenuCiphers: Map<string, CipherView> = new Map();
+
+  /**
+   * The cipher data last sent to the inline menu list, reused when narrowing by typed text so
+   * filtering stays a synchronous array operation.
+   */
+  private lastInlineMenuCipherData: InlineMenuCipherData[] = [];
   private inlineMenuFido2Credentials: Set<string> = new Set();
   private inlineMenuPageTranslations: Record<string, string> | null = null;
   private inlineMenuPosition: InlineMenuPosition = {};
@@ -549,18 +555,20 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    const ciphers = await this.getInlineMenuCipherData();
-
-    const usernamesOf = (cipher: InlineMenuCipherData) =>
-      [cipher.login?.username, cipher.login?.passkey?.userName]
-        .filter((value): value is string => !!value)
-        .map((value) => value.toLowerCase());
+    // Reuse what the list already shows. Rebuilding would re-resolve settings and icons on
+    // every keystroke, which is what makes live filtering feel laggy.
+    const ciphers = this.lastInlineMenuCipherData.length
+      ? this.lastInlineMenuCipherData
+      : await this.getInlineMenuCipherData();
 
     const prefixMatches: InlineMenuCipherData[] = [];
     const substringMatches: InlineMenuCipherData[] = [];
 
     for (const cipher of ciphers) {
-      const usernames = usernamesOf(cipher);
+      const usernames = [cipher.login?.username, cipher.login?.passkey?.userName]
+        .filter((value): value is string => !!value)
+        .map((value) => value.toLowerCase());
+
       if (usernames.some((name) => name.startsWith(query))) {
         prefixMatches.push(cipher);
       } else if (usernames.some((name) => name.includes(query))) {
@@ -588,6 +596,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       showInlineMenuAccountCreation: false,
       showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
       focusedFieldHasValue: true,
+      // Lets the list keep the DOM nodes it already has instead of rebuilding them.
+      isNarrowingUpdate: true,
     });
   }
 
@@ -598,6 +608,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   private async updateInlineMenuListCiphers(tab: chrome.tabs.Tab) {
     const ciphers = await this.getInlineMenuCipherData();
+    // Kept so typing can narrow the list without rebuilding it. Building resolves settings,
+    // excluded domains and icon URLs, which is far too much work to repeat per keystroke.
+    this.lastInlineMenuCipherData = ciphers;
     this.postMessageToPort(this.inlineMenuListPort, {
       command: "updateAutofillInlineMenuListCiphers",
       ciphers,

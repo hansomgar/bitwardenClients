@@ -48,6 +48,80 @@ describe("AutofillInlineMenuList", () => {
     });
   });
 
+  describe("narrowing the list while typing", () => {
+    const cipher = (index: number, username: string) =>
+      createAutofillOverlayCipherDataMock(index, { login: { username, passkey: null } });
+
+    const rows = () =>
+      Array.from(
+        autofillInlineMenuList["ciphersList"].querySelectorAll("li[data-cipher-key]"),
+      ) as HTMLElement[];
+
+    beforeEach(async () => {
+      postWindowMessage(
+        createInitAutofillInlineMenuListMessageMock({
+          authStatus: AuthenticationStatus.Unlocked,
+          ciphers: [
+            cipher(1, "ahansogar@outlook.com"),
+            cipher(2, "bhsoga@outlook.com"),
+            cipher(3, "chansogar@outlook.com"),
+          ],
+          portKey,
+        }),
+      );
+      await flushPromises();
+    });
+
+    it("keeps the existing row elements instead of rebuilding them", async () => {
+      const before = rows();
+      expect(before).toHaveLength(3);
+
+      autofillInlineMenuList["updateListItems"]({
+        ciphers: [cipher(1, "ahansogar@outlook.com"), cipher(3, "chansogar@outlook.com")],
+        isNarrowingUpdate: true,
+      });
+
+      const after = rows();
+      expect(after.map((r) => r.dataset.cipherKey)).toEqual(["1", "3"]);
+      // Same DOM nodes, not replacements — this is what avoids icon reloads and flicker.
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBe(before[2]);
+    });
+
+    it("re-stamps the sequence numbers after rows are removed", async () => {
+      autofillInlineMenuList["updateListItems"]({
+        ciphers: [cipher(3, "chansogar@outlook.com")],
+        isNarrowingUpdate: true,
+      });
+
+      expect(rows()[0].querySelector(".cipher-index").textContent).toBe("1.");
+    });
+
+    it("reorders rows without recreating them", async () => {
+      const before = rows();
+
+      autofillInlineMenuList["updateListItems"]({
+        ciphers: [cipher(3, "chansogar@outlook.com"), cipher(1, "ahansogar@outlook.com")],
+        isNarrowingUpdate: true,
+      });
+
+      const after = rows();
+      expect(after.map((r) => r.dataset.cipherKey)).toEqual(["3", "1"]);
+      expect(after[0]).toBe(before[2]);
+      expect(after[1]).toBe(before[0]);
+    });
+
+    it("rebuilds normally when the update is not a narrowing one", async () => {
+      const before = rows();
+
+      autofillInlineMenuList["updateListItems"]({
+        ciphers: [cipher(1, "ahansogar@outlook.com")],
+      });
+
+      expect(rows()[0]).not.toBe(before[0]);
+    });
+  });
+
   describe("initAutofillInlineMenuList", () => {
     it("adds the no-animations class to the container when showAnimations is false", async () => {
       postWindowMessage(

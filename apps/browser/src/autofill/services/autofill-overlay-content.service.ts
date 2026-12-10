@@ -790,7 +790,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private handleFormFieldInputEvent = (formFieldElement: ElementWithOpId<FormFieldElement>) => {
     return this.useEventHandlersMemo(
-      debounce(() => this.triggerFormFieldInput(formFieldElement), 100, true),
+      // Short enough that narrowing the list keeps up with typing. The work behind it is a
+      // cached array filter, so a long debounce only adds perceptible lag.
+      debounce(() => this.triggerFormFieldInput(formFieldElement), 40, true),
       this.getFormFieldHandlerMemoIndex(formFieldElement, EVENTS.INPUT),
     );
   };
