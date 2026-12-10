@@ -6941,5 +6941,11 @@
   },
   "passkeyAutoAllowManual": {
     "message": "Manual"
+  },
+  "passkeyAutoAllowNoticePrefix": {
+    "message": "Auto-allowed PassKey for "
+  },
+  "passkeyAutoAllowNoticeSuffix": {
+    "message": ""
   }
 }

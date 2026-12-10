@@ -1,22 +1,22 @@
-import createEmotion from "@emotion/css/create-instance";
 import { html } from "lit";
 
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 
 import { I18n } from "../../common-types";
-import { spacing, themes } from "../../constants/styles";
 import { NotificationHeader } from "../header";
 
+import {
+  passkeyBodyStyles,
+  passkeyCardStyles,
+  passkeyMetaStyles,
+  passkeySiteStyles,
+} from "./card";
 import {
   PasskeyAutoAllowNotificationParams,
   PasskeyAutoAllowNotificationType,
 } from "./types";
 
 export const componentClassPrefix = "passkey-auto-allow-notification";
-
-const { css } = createEmotion({
-  key: componentClassPrefix,
-});
 
 export type PasskeyAutoAllowNotificationProps = {
   handleCloseNotification: (e: Event) => void;
@@ -27,33 +27,12 @@ export type PasskeyAutoAllowNotificationProps = {
   type?: string;
 };
 
-const bodyStyles = (theme: Theme) =>
-  css({
-    display: "flex",
-    flexDirection: "column",
-    gap: spacing["1"],
-    padding: `${spacing["2"]} ${spacing["4"]} ${spacing["3"]}`,
-    margin: 0,
-    fontSize: "14px",
-    lineHeight: "1.4",
-    color: themes[theme].text.main,
-    backgroundColor: themes[theme].background.alt,
-    borderBottomLeftRadius: spacing["1"],
-    borderBottomRightRadius: spacing["1"],
-  });
-
-const remainingStyles = (theme: Theme) =>
-  css({
-    fontSize: "13px",
-    color: themes[theme].text.muted,
-  });
-
 /**
- * Page-level bar announcing that a passkey was used without asking the user to confirm.
+ * Reports that a passkey was used without the picker, in the same card shell as the question
+ * that preceded it so the two read as one flow.
  *
- * The window is temporary by design, so the remaining time is shown alongside the site and
- * account: that is the information a user needs to confirm the behaviour is what they asked
- * for, and to notice when it is about to lapse.
+ * The account and the time left sit on a quieter second line: the site is what the user needs to
+ * recognise, the rest is supporting detail.
  */
 export function PasskeyAutoAllowNotification({
   handleCloseNotification,
@@ -65,33 +44,32 @@ export function PasskeyAutoAllowNotification({
 }: PasskeyAutoAllowNotificationProps) {
   const { site, account, remainingMinutes } = params;
 
-  // `chrome.i18n.getMessage` performs the placeholder substitution, so the values are passed
-  // here rather than being spliced into the template in this file. Doing it any other way
-  // would leave the raw `$SITE$` marker visible to the user.
-  const message = account
-    ? chrome.i18n.getMessage("passkeyAutoAllowNotice", [site, account])
-    : chrome.i18n.getMessage("passkeyAutoAllowNoticeNoUser", [site]);
-
   const remaining = chrome.i18n.getMessage("passkeyAutoAllowRemaining", [
     String(remainingMinutes),
   ]);
 
+  const meta = account ? `${account} · ${remaining}` : remaining;
+
   return html`
     <div
-      class=${css({ width: "100%", display: "flex", flexDirection: "column" })}
+      class=${passkeyCardStyles(theme)}
       data-testid=${notificationTestId}
       data-notification-type=${type}
     >
       ${NotificationHeader({
         i18n,
-        message: i18n.passkeyAutoAllowNoticeTitle,
+        message: chrome.i18n.getMessage("passkeyAutoAllowNoticeTitle"),
         theme,
         handleCloseNotification,
       })}
-      <div class=${bodyStyles(theme)} data-testid="${notificationTestId}-body">
-        <span>${message}</span>
-        <span class=${remainingStyles(theme)} data-testid="${notificationTestId}-remaining">
-          ${remaining}
+      <div class=${passkeyBodyStyles(theme)} data-testid="${notificationTestId}-body">
+        <div>
+          ${chrome.i18n.getMessage("passkeyAutoAllowNoticePrefix")}
+          <span class=${passkeySiteStyles}>${site}</span>
+          ${chrome.i18n.getMessage("passkeyAutoAllowNoticeSuffix")}
+        </div>
+        <span class=${passkeyMetaStyles(theme)} data-testid="${notificationTestId}-remaining">
+          ${meta}
         </span>
       </div>
     </div>

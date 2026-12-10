@@ -6932,5 +6932,11 @@
   },
   "passkeyAutoAllowManual": {
     "message": "手动"
+  },
+  "passkeyAutoAllowNoticePrefix": {
+    "message": "已自动允许 "
+  },
+  "passkeyAutoAllowNoticeSuffix": {
+    "message": " 的 PassKey"
   }
 }

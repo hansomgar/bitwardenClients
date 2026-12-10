@@ -35,6 +35,23 @@ let notificationBarIframeInitData: NotificationBarIframeInitData = {};
  * user a window to react, so this one only needs to confirm what happened.
  */
 const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 2000;
+
+/**
+ * Reports the passkey card's height so the host container fits it exactly.
+ *
+ * The card is absolutely positioned, so `document.body` has no height of its own — measuring the
+ * body would report 0 and leave the container at its default 400px. The card is measured instead.
+ */
+function reportPasskeyCardHeight(testId: string) {
+  const card = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  if (!card) {
+    return;
+  }
+  const height = Math.ceil(card.getBoundingClientRect().height);
+  if (height > 0) {
+    sendPlatformMessage({ command: "bgAdjustNotificationBar", data: { height } });
+  }
+}
 let windowMessageOrigin: string;
 
 const urlParams = new URLSearchParams(globalThis.location.search);
@@ -298,10 +315,7 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
         document.body,
       );
 
-      const height = Math.ceil(document.body.getBoundingClientRect().height);
-      if (height > 0) {
-        sendPlatformMessage({ command: "bgAdjustNotificationBar", data: { height } });
-      }
+      reportPasskeyCardHeight(notificationTestId);
     };
 
     draw();
@@ -338,12 +352,9 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
       document.body,
     );
 
-    // The container is sized for the taller save-login bar, so report this bar's real height
+    // The container is sized for the taller save-login bar, so report this card's real height
     // once it is in the DOM. Otherwise the notice sits inside a mostly empty box.
-    const height = Math.ceil(document.body.getBoundingClientRect().height);
-    if (height > 0) {
-      sendPlatformMessage({ command: "bgAdjustNotificationBar", data: { height } });
-    }
+    reportPasskeyCardHeight(notificationTestId);
 
     // This bar only reports something already done, so it must not require a dismissal —
     // it slides away on its own while the user continues the sign-in flow. Dismissing also

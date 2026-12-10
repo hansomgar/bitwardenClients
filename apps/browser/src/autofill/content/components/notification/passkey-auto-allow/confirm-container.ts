@@ -3,16 +3,26 @@ import { html } from "lit";
 
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 
-import { ActionButton } from "../../buttons/action-button";
 import { I18n } from "../../common-types";
 import { spacing, themes } from "../../constants/styles";
 import { NotificationHeader } from "../header";
 
+import {
+  passkeyAccountStyles,
+  passkeyBodyStyles,
+  passkeyButtonStyles,
+  passkeyCardStyles,
+  passkeyFooterStyles,
+  passkeyGhostButtonStyles,
+  passkeyPrimaryButtonStyles,
+  passkeySeparatorStyles,
+  passkeySiteStyles,
+} from "./card";
 import { PasskeyAutoAllowConfirmParams, PasskeyAutoAllowConfirmType } from "./types";
 
 export const componentClassPrefix = "passkey-auto-allow-confirm";
 
-const { css } = createEmotion({
+const { css, keyframes } = createEmotion({
   key: componentClassPrefix,
 });
 
@@ -22,38 +32,49 @@ export type PasskeyAutoAllowConfirmProps = {
   i18n: I18n;
   notificationTestId: string;
   params: PasskeyAutoAllowConfirmParams;
-  /** Seconds left before the window closes on its own; drives the button label. */
+  /** Seconds left, used only for the button label. */
   remainingSeconds: number;
   theme?: Theme;
   type?: string;
 };
 
-const bodyStyles = (theme: Theme) =>
-  css({
-    display: "flex",
-    flexDirection: "column",
-    gap: spacing["2"],
-    padding: `${spacing["2"]} ${spacing["4"]}`,
-    margin: 0,
-    fontSize: "14px",
-    lineHeight: "1.4",
-    color: themes[theme].text.main,
-    backgroundColor: themes[theme].background.alt,
-  });
+/**
+ * The drain runs as one linear animation across the whole window instead of stepping once per
+ * second, so the bar reads as continuous time passing.
+ *
+ * `transform` is used rather than `width` so the animation stays on the compositor.
+ */
+const drain = keyframes`
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+`;
 
-const footerStyles = css({
-  display: "flex",
-  gap: spacing["2"],
-  padding: `${spacing["2"]} ${spacing["4"]} ${spacing["3"]}`,
-  backgroundColor: "transparent",
-});
+const trackStyles = (theme: Theme) => css`
+  height: 3px;
+  background-color: ${themes[theme].secondary["100"]};
+  margin: 0 ${spacing["4"]} ${spacing["3"]};
+  border-radius: 2px;
+  overflow: hidden;
+`;
+
+/**
+ * Deliberately independent of `remainingSeconds`: the label re-renders every second, and a class
+ * that changed with it would restart the animation on each tick.
+ */
+const fillStyles = (theme: Theme, timeoutMs: number) => css`
+  height: 100%;
+  width: 100%;
+  background-color: ${themes[theme].primary["600"]};
+  transform-origin: left center;
+  animation: ${drain} ${timeoutMs}ms linear forwards;
+`;
 
 /**
  * Asks whether the pending passkey may be used without the usual picker.
  *
  * The window is a chance to veto, not a gate: doing nothing lets the sign-in proceed, so the
- * countdown lives on the continue button to make the default outcome obvious. Choosing manual
- * falls back to the normal credential picker rather than failing the request.
+ * countdown sits on the continue button and the draining track makes the default outcome
+ * obvious. Choosing manual falls back to the normal picker rather than failing the request.
  */
 export function PasskeyAutoAllowConfirmNotification({
   handleContinue,
@@ -65,20 +86,18 @@ export function PasskeyAutoAllowConfirmNotification({
   theme = ThemeTypes.Light,
   type = PasskeyAutoAllowConfirmType,
 }: PasskeyAutoAllowConfirmProps) {
-  const { site, account } = params;
-
-  const body = account
-    ? chrome.i18n.getMessage("passkeyAutoAllowConfirmBody", [site, account])
-    : chrome.i18n.getMessage("passkeyAutoAllowConfirmBodyNoAccount", [site]);
+  const { site, account, timeoutMs } = params;
 
   const continueLabel =
     remainingSeconds > 0
       ? chrome.i18n.getMessage("passkeyAutoAllowContinueCountdown", [String(remainingSeconds)])
       : chrome.i18n.getMessage("passkeyAutoAllowContinue");
 
+  const manualLabel = chrome.i18n.getMessage("passkeyAutoAllowManual");
+
   return html`
     <div
-      class=${css({ width: "100%", display: "flex", flexDirection: "column" })}
+      class=${passkeyCardStyles(theme)}
       data-testid=${notificationTestId}
       data-notification-type=${type}
     >
@@ -88,26 +107,35 @@ export function PasskeyAutoAllowConfirmNotification({
         theme,
         handleCloseNotification: handleManual,
       })}
-      <div class=${bodyStyles(theme)} data-testid="${notificationTestId}-body">
-        <span>${body}</span>
+      <div class=${passkeyBodyStyles(theme)} data-testid="${notificationTestId}-body">
+        <span class=${passkeySiteStyles}>${site}</span>
+        ${account
+          ? html`<span class=${passkeySeparatorStyles(theme)}>·</span>
+              <span class=${passkeyAccountStyles(theme)}>${account}</span>`
+          : null}
       </div>
-      <div class=${footerStyles}>
-        ${ActionButton({
-          handleClick: handleManual,
-          buttonText: chrome.i18n.getMessage("passkeyAutoAllowManual"),
-          dataTestId: `${notificationTestId}-manual`,
-          theme,
-          fullWidth: true,
-          title: chrome.i18n.getMessage("passkeyAutoAllowManual"),
-        })}
-        ${ActionButton({
-          handleClick: handleContinue,
-          buttonText: continueLabel,
-          dataTestId: `${notificationTestId}-continue`,
-          theme,
-          fullWidth: true,
-          title: chrome.i18n.getMessage("passkeyAutoAllowContinue"),
-        })}
+      <div class=${passkeyFooterStyles}>
+        <button
+          type="button"
+          class="${passkeyButtonStyles} ${passkeyGhostButtonStyles(theme)}"
+          data-testid="${notificationTestId}-manual"
+          title=${manualLabel}
+          @click=${handleManual}
+        >
+          ${manualLabel}
+        </button>
+        <button
+          type="button"
+          class="${passkeyButtonStyles} ${passkeyPrimaryButtonStyles(theme)}"
+          data-testid="${notificationTestId}-continue"
+          title=${chrome.i18n.getMessage("passkeyAutoAllowContinue")}
+          @click=${handleContinue}
+        >
+          ${continueLabel}
+        </button>
+      </div>
+      <div class=${trackStyles(theme)} aria-hidden="true">
+        <div class=${fillStyles(theme, timeoutMs)}></div>
       </div>
     </div>
   `;
