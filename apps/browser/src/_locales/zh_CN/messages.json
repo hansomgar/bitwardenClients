@@ -6892,5 +6892,45 @@
         "example": "27"
       }
     }
+  },
+  "passkeyAutoAllowConfirmTitle": {
+    "message": "将自动允许 PassKey"
+  },
+  "passkeyAutoAllowConfirmBody": {
+    "message": "$SITE$ · $ACCOUNT$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      },
+      "account": {
+        "content": "$2",
+        "example": "dev@example.com"
+      }
+    }
+  },
+  "passkeyAutoAllowConfirmBodyNoAccount": {
+    "message": "$SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      }
+    }
+  },
+  "passkeyAutoAllowContinue": {
+    "message": "继续"
+  },
+  "passkeyAutoAllowContinueCountdown": {
+    "message": "继续 ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "passkeyAutoAllowManual": {
+    "message": "手动"
   }
 }

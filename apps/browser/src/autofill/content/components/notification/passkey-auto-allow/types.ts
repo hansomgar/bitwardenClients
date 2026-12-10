@@ -26,3 +26,33 @@ export function isPasskeyAutoAllowNotification(initData: {
     typeof (initData.params as PasskeyAutoAllowNotificationParams | undefined)?.site === "string"
   );
 }
+
+export const PasskeyAutoAllowConfirmType = "passkey-auto-allow-confirm" as const;
+
+/**
+ * Payload for the pre-allow question. Unlike the result notice this one is a live decision:
+ * the ceremony is blocked until the user answers or the window elapses.
+ */
+export type PasskeyAutoAllowConfirmParams = {
+  site: string;
+  account?: string | null;
+  /** Correlates the answer with the pending request held in the background. */
+  requestId: string;
+  /** Length of the veto window, used to drive the on-button countdown. */
+  timeoutMs: number;
+};
+
+export function isPasskeyAutoAllowConfirmNotification(initData: {
+  type?: string;
+  params?: unknown;
+}): initData is {
+  type: typeof PasskeyAutoAllowConfirmType;
+  params: PasskeyAutoAllowConfirmParams;
+} {
+  const params = initData?.params as PasskeyAutoAllowConfirmParams | undefined;
+  return (
+    initData?.type === PasskeyAutoAllowConfirmType &&
+    typeof params?.site === "string" &&
+    typeof params?.requestId === "string"
+  );
+}

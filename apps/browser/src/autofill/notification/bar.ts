@@ -9,8 +9,12 @@ import { CollectionView, I18n, OrgView } from "../content/components/common-type
 import { AtRiskNotification } from "../content/components/notification/at-risk-password/container";
 import { NotificationConfirmationContainer } from "../content/components/notification/confirmation/container";
 import { NotificationContainer } from "../content/components/notification/container";
+import { PasskeyAutoAllowConfirmNotification } from "../content/components/notification/passkey-auto-allow/confirm-container";
 import { PasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/container";
-import { isPasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/types";
+import {
+  isPasskeyAutoAllowConfirmNotification,
+  isPasskeyAutoAllowNotification,
+} from "../content/components/notification/passkey-auto-allow/types";
 import { selectedCipher as selectedCipherSignal } from "../content/components/signals/selected-cipher";
 import { selectedFolder as selectedFolderSignal } from "../content/components/signals/selected-folder";
 import { selectedVault as selectedVaultSignal } from "../content/components/signals/selected-vault";
@@ -27,10 +31,10 @@ import { isAtRiskPasswordNotification } from "./utils";
 let notificationBarIframeInitData: NotificationBarIframeInitData = {};
 
 /**
- * How long the passkey auto-allow bar stays on screen. Long enough to read the site and
- * account, short enough not to linger over the page the user is signing into.
+ * How long the passkey auto-allow result bar stays on screen. The question already gave the
+ * user a window to react, so this one only needs to confirm what happened.
  */
-const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 3000;
+const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 2000;
 let windowMessageOrigin: string;
 
 const urlParams = new URLSearchParams(globalThis.location.search);
@@ -111,6 +115,7 @@ export function getNotificationHeaderMessage(i18n: I18n, type?: NotificationType
         [NotificationTypes.Unlock]: i18n.unlockToSave,
         [NotificationTypes.AtRiskPassword]: i18n.atRiskPassword,
         [NotificationTypes.PasskeyAutoAllow]: "", // the component renders its own header
+        [NotificationTypes.PasskeyAutoAllowConfirm]: "", // likewise
       }[type]
     : undefined;
 }
@@ -132,6 +137,7 @@ export function getConfirmationHeaderMessage(i18n: I18n, type?: NotificationType
         [NotificationTypes.Unlock]: "",
         [NotificationTypes.AtRiskPassword]: "",
         [NotificationTypes.PasskeyAutoAllow]: "",
+        [NotificationTypes.PasskeyAutoAllowConfirm]: "",
       }[type]
     : undefined;
 }
@@ -184,6 +190,7 @@ export function getNotificationTestId(
     [NotificationTypes.Change]: "update-notification-bar",
     [NotificationTypes.AtRiskPassword]: "at-risk-notification-bar",
     [NotificationTypes.PasskeyAutoAllow]: "passkey-auto-allow-notification-bar",
+    [NotificationTypes.PasskeyAutoAllowConfirm]: "passkey-auto-allow-confirm-bar",
   }[notificationType];
 }
 
@@ -247,6 +254,71 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
     return render(UnlockNotification, document.body);
   }
 
+  // Handle the pre-allow question. The background owns the authoritative timeout so the
+  // ceremony still resolves if this page goes away mid-question; the countdown here is only
+  // a visual cue and a way to answer early.
+  if (isPasskeyAutoAllowConfirmNotification(notificationBarIframeInitData)) {
+    const params = notificationBarIframeInitData.params;
+    let remainingSeconds = Math.max(1, Math.ceil(params.timeoutMs / 1000));
+    let ticker: ReturnType<typeof setInterval> | undefined;
+
+    const stopTicker = () => {
+      if (ticker !== undefined) {
+        clearInterval(ticker);
+        ticker = undefined;
+      }
+    };
+
+    const answer = (decision: "continue" | "manual") => {
+      stopTicker();
+      sendPlatformMessage({
+        command: "bgPasskeyAutoAllowDecision",
+        data: { requestId: params.requestId, decision },
+      });
+    };
+
+    const draw = () => {
+      render(
+        PasskeyAutoAllowConfirmNotification({
+          ...notificationBarIframeInitData,
+          theme: resolvedTheme,
+          i18n,
+          notificationTestId,
+          params,
+          remainingSeconds,
+          handleContinue: (e: Event) => {
+            e.preventDefault();
+            answer("continue");
+          },
+          handleManual: (e: Event) => {
+            e.preventDefault();
+            answer("manual");
+          },
+        }),
+        document.body,
+      );
+
+      const height = Math.ceil(document.body.getBoundingClientRect().height);
+      if (height > 0) {
+        sendPlatformMessage({ command: "bgAdjustNotificationBar", data: { height } });
+      }
+    };
+
+    draw();
+
+    ticker = setInterval(() => {
+      remainingSeconds -= 1;
+      if (remainingSeconds <= 0) {
+        // The background settles the request at this point; stop touching the UI.
+        stopTicker();
+        return;
+      }
+      draw();
+    }, 1000);
+
+    return;
+  }
+
   // Handle PasskeyAutoAllowNotification render
   if (isPasskeyAutoAllowNotification(notificationBarIframeInitData)) {
     render(
@@ -256,7 +328,12 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
         i18n,
         notificationTestId,
         params: notificationBarIframeInitData.params,
-        handleCloseNotification,
+        // Dismiss rather than plain close, so the queued notice is dropped too and a later
+        // navigation cannot resurrect it.
+        handleCloseNotification: (e: Event) => {
+          e.preventDefault();
+          sendPlatformMessage({ command: "bgDismissPasskeyAutoAllowNotice" });
+        },
       }),
       document.body,
     );
@@ -269,9 +346,10 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
     }
 
     // This bar only reports something already done, so it must not require a dismissal —
-    // it slides away on its own while the user continues the sign-in flow.
+    // it slides away on its own while the user continues the sign-in flow. Dismissing also
+    // drops the queued notice, so a later navigation does not bring it back.
     globalThis.setTimeout(
-      () => sendPlatformMessage({ command: "bgCloseNotificationBar" }),
+      () => sendPlatformMessage({ command: "bgDismissPasskeyAutoAllowNotice" }),
       PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS,
     );
 

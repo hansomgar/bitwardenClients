@@ -6901,5 +6901,45 @@
         "example": "27"
       }
     }
+  },
+  "passkeyAutoAllowConfirmTitle": {
+    "message": "Auto-allow PassKey?"
+  },
+  "passkeyAutoAllowConfirmBody": {
+    "message": "$SITE$ · $ACCOUNT$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      },
+      "account": {
+        "content": "$2",
+        "example": "dev@example.com"
+      }
+    }
+  },
+  "passkeyAutoAllowConfirmBodyNoAccount": {
+    "message": "$SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "github.com"
+      }
+    }
+  },
+  "passkeyAutoAllowContinue": {
+    "message": "Continue"
+  },
+  "passkeyAutoAllowContinueCountdown": {
+    "message": "Continue ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "passkeyAutoAllowManual": {
+    "message": "Manual"
   }
 }

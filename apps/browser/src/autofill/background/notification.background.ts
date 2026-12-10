@@ -72,6 +72,7 @@ import {
   LockedVaultPendingNotificationsData,
   NotificationBackgroundExtensionMessage,
   NotificationBackgroundExtensionMessageHandlers,
+  PasskeyAutoAllowQueueMessage,
 } from "./abstractions/notification.background";
 import {
   LoginSecurityTaskInfo,
@@ -93,6 +94,32 @@ const inputScenarios = {
 type InputScenarioKey = keyof typeof inputScenarios;
 type InputScenario = (typeof inputScenarios)[InputScenarioKey];
 
+/**
+ * How long a queued passkey auto-allow notice stays eligible for re-delivery.
+ *
+ * Deliberately far shorter than {@link NOTIFICATION_BAR_LIFESPAN_MS}: the notice reports a
+ * finished action, so it only needs to outlive the post-login redirect, not wait for a user
+ * decision. Keeping it short also limits how often a later navigation could bring it back.
+ */
+const PASSKEY_AUTO_ALLOW_NOTICE_LIFESPAN_MS = 8000;
+
+/**
+ * Length of the veto window before a pending passkey is allowed on its own.
+ *
+ * The window is a chance to intervene, not a gate — the user already opted into auto-allow, so
+ * silence means proceed.
+ */
+const PASSKEY_AUTO_ALLOW_CONFIRM_TIMEOUT_MS = 3000;
+
+/** Outcome of the pre-allow question. `manual` falls back to the normal credential picker. */
+export type PasskeyAutoAllowDecision = "continue" | "manual";
+
+type PendingPasskeyAutoAllowDecision = {
+  tabId: number;
+  timer: ReturnType<typeof setTimeout>;
+  settle: (decision: PasskeyAutoAllowDecision) => void;
+};
+
 type CiphersByInputMatchCategory = {
   allFieldMatches: CipherView["id"][];
   newPasswordOnlyMatches: CipherView["id"][];
@@ -109,6 +136,12 @@ export default class NotificationBackground {
   private openAddEditVaultItemPopout = openAddEditVaultItemPopout;
   private openViewVaultItemPopout = openViewVaultItemPopout;
   private notificationQueue: NotificationQueueMessageItem[] = [];
+
+  /** Pre-allow questions awaiting an answer, keyed by request id. */
+  private readonly pendingPasskeyAutoAllowDecisions = new Map<
+    string,
+    PendingPasskeyAutoAllowDecision
+  >();
   private allowedRetryCommands: Set<ExtensionCommandType> = new Set([
     ExtensionCommand.AutofillLogin,
     ExtensionCommand.AutofillCard,
@@ -116,6 +149,9 @@ export default class NotificationBackground {
   ]);
   private unlockPopoutTabId?: number;
   private readonly extensionMessageHandlers: NotificationBackgroundExtensionMessageHandlers = {
+    bgDismissPasskeyAutoAllowNotice: ({ sender }) => this.handleDismissPasskeyAutoAllowNotice(sender),
+    bgPasskeyAutoAllowDecision: ({ message, sender }) =>
+      this.handlePasskeyAutoAllowDecision(message, sender),
     bgAdjustNotificationBar: ({ message, sender }) =>
       this.handleAdjustNotificationBarMessage(message, sender),
     bgCloseNotificationBar: ({ message, sender }) =>
@@ -459,6 +495,17 @@ export default class NotificationBackground {
       (message) => message.tab.id === tab.id && this.queueMessageIsFromTabOrigin(message, tab),
     );
     if (queueMessage) {
+      // The periodic queue sweep only runs every 30s, so an expired passkey notice could
+      // otherwise be re-delivered by a navigation that lands inside that gap.
+      if (
+        queueMessage.type === NotificationType.PasskeyAutoAllow &&
+        queueMessage.expires < new Date()
+      ) {
+        if (tab.id != null) {
+          this.removePasskeyAutoAllowFromQueue(tab.id);
+        }
+        return;
+      }
       await this.sendNotificationQueueMessage(tab, queueMessage);
     }
   }
@@ -509,14 +556,113 @@ export default class NotificationBackground {
   }
 
   /**
+   * Asks the page whether the pending passkey may be used without the picker, and waits.
+   *
+   * The timeout is owned here rather than in the bar: if the page navigates while the question
+   * is open, the injected bar dies with the document, and the ceremony must still resolve
+   * instead of hanging. Silence resolves to `continue` because the user already opted into
+   * auto-allow; the window exists to let them intervene, not to require an answer.
+   *
+   * The question is deliberately not queued — it is tied to a live request, so re-delivering it
+   * after a navigation would ask about a ceremony that no longer exists.
+   *
+   * @returns `continue` to allow the credential, `manual` to fall back to the picker.
+   */
+  async requestPasskeyAutoAllowDecision(
+    tab: chrome.tabs.Tab,
+    site: string,
+    account: string | null,
+    timeoutMs: number = PASSKEY_AUTO_ALLOW_CONFIRM_TIMEOUT_MS,
+  ): Promise<PasskeyAutoAllowDecision> {
+    if (tab.id == null || Utils.getDomain(tab.url) == null) {
+      // No page to ask on; let the normal picker handle it.
+      return "manual";
+    }
+
+    const requestId = Utils.newGuid();
+    const tabId = tab.id;
+
+    return new Promise<PasskeyAutoAllowDecision>((resolve) => {
+      const settle = (decision: PasskeyAutoAllowDecision) => {
+        const pending = this.pendingPasskeyAutoAllowDecisions.get(requestId);
+        if (pending == null) {
+          return; // already answered or timed out
+        }
+        clearTimeout(pending.timer);
+        this.pendingPasskeyAutoAllowDecisions.delete(requestId);
+        resolve(decision);
+      };
+
+      const timer = setTimeout(() => settle("continue"), timeoutMs);
+      this.pendingPasskeyAutoAllowDecisions.set(requestId, { tabId, timer, settle });
+
+      void (async () => {
+        try {
+          await BrowserApi.tabSendMessageData(tab, "openNotificationBar", {
+            type: NotificationType.PasskeyAutoAllowConfirm,
+            typeData: {
+              isVaultLocked: false,
+              theme: await firstValueFrom(this.themeStateService.selectedTheme$),
+              launchTimestamp: Date.now(),
+              showAnimations:
+                (await firstValueFrom(this.autofillService.enableNotificationAnimation$)) ?? true,
+            },
+            params: { site, account, requestId, timeoutMs },
+          });
+        } catch (error) {
+          this.logService.warning("Could not ask about the passkey auto-allow in the page.", error);
+          // The question never reached the user, so do not silently allow.
+          settle("manual");
+        }
+      })();
+    });
+  }
+
+  /**
+   * Applies an answer from the pre-allow question, ignoring answers that do not come from the
+   * tab the question was raised on.
+   */
+  private async handlePasskeyAutoAllowDecision(
+    message: NotificationBackgroundExtensionMessage,
+    sender: chrome.runtime.MessageSender,
+  ) {
+    const data = message.data as
+      | { requestId?: string; decision?: PasskeyAutoAllowDecision }
+      | undefined;
+    if (!data?.requestId) {
+      return;
+    }
+
+    const pending = this.pendingPasskeyAutoAllowDecisions.get(data.requestId);
+    if (pending == null || sender.tab?.id !== pending.tabId) {
+      return;
+    }
+
+    const decision: PasskeyAutoAllowDecision = data.decision === "manual" ? "manual" : "continue";
+    pending.settle(decision);
+
+    if (decision === "manual") {
+      // The picker popout is about to open; clear the question so it does not linger behind it.
+      await this.withSenderTab(sender, (tab) =>
+        BrowserApi.tabSendMessageData(tab, "closeNotificationBar"),
+      );
+    }
+  }
+
+  /**
    * Shows the page-level bar telling the user their passkey was used without a prompt.
+   *
+   * The notice is queued rather than sent once, because most sites redirect immediately after
+   * a successful sign-in. A redirect rebuilds the document and takes the injected bar with it,
+   * so a one-shot send would vanish before it could be read. The queue is re-delivered when the
+   * new page's content script checks in, exactly as the save-login notice survives navigation.
    *
    * Invoked directly by the FIDO2 user interface service through a lazily resolved reference;
    * `chrome.runtime.sendMessage` cannot be used here because both callers live in the
    * background context, and Chrome does not deliver a message to its own sender.
    *
-   * @returns `true` when the bar was handed to the content script, `false` when it could not
-   *          be shown (for example on a page without the content script).
+   * @returns `true` when the notice was queued and handed to the content script, `false` when
+   *          it could not be shown (for example on a page without the content script).
    */
   async showPasskeyAutoAllowNotice(
     tab: chrome.tabs.Tab,
@@ -524,22 +670,60 @@ export default class NotificationBackground {
     account: string | null,
     remainingMinutes: number,
   ): Promise<boolean> {
+    const domain = Utils.getDomain(tab.url);
+    if (domain == null || tab.id == null) {
+      return false;
+    }
+
     try {
-      await BrowserApi.tabSendMessageData(tab, "openNotificationBar", {
-        type: "passkey-auto-allow",
-        typeData: {
-          theme: await firstValueFrom(this.themeStateService.selectedTheme$),
-          launchTimestamp: Date.now(),
-          showAnimations:
-            (await firstValueFrom(this.autofillService.enableNotificationAnimation$)) ?? true,
-        },
-        params: { site, account, remainingMinutes },
-      });
+      const launchTimestamp = Date.now();
+      const queueMessage: PasskeyAutoAllowQueueMessage = {
+        type: NotificationType.PasskeyAutoAllow,
+        data: { site, account, remainingMinutes },
+        domain,
+        tab,
+        launchTimestamp,
+        expires: new Date(launchTimestamp + PASSKEY_AUTO_ALLOW_NOTICE_LIFESPAN_MS),
+        wasVaultLocked: false,
+      };
+
+      // Replace any earlier notice for this tab so repeated ceremonies do not stack up.
+      this.removePasskeyAutoAllowFromQueue(tab.id);
+      this.notificationQueue.push(queueMessage);
+
+      await this.checkNotificationQueue(tab);
       return true;
     } catch (error) {
       this.logService.warning("Could not show the passkey auto-allow notice in the page.", error);
       return false;
     }
+  }
+
+  /**
+   * Drops queued passkey auto-allow notices for a tab, leaving other notification types alone.
+   */
+  private removePasskeyAutoAllowFromQueue(tabId: number) {
+    for (let i = this.notificationQueue.length - 1; i >= 0; i--) {
+      const message = this.notificationQueue[i];
+      if (message.tab.id === tabId && message.type === NotificationType.PasskeyAutoAllow) {
+        this.notificationQueue.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * Closes the passkey auto-allow bar once its display time is up and forgets the queued notice,
+   * so navigating again later in the same tab does not resurrect it.
+   */
+  private async handleDismissPasskeyAutoAllowNotice(sender: chrome.runtime.MessageSender) {
+    await this.withSenderTab(sender, async (tab) => {
+      if (tab.id != null) {
+        this.removePasskeyAutoAllowFromQueue(tab.id);
+      }
+      await BrowserApi.tabSendMessageData(tab, "closeNotificationBar", {
+        fadeOutNotification: true,
+      });
+    });
   }
 
   /**

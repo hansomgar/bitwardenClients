@@ -296,8 +296,24 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     // unlocked; this check only decides whether a click is still required.
     if (cipherIds.length === 1 && !masterPasswordRepromptRequired) {
       if (await this.passkeyAutoAllowService.isActive()) {
-        await this.notifyPasskeyAutoAllowed(cipherIds[0]);
-        return { cipherId: cipherIds[0], userVerified: userVerification };
+        const cipherId = cipherIds[0];
+        const info = await this.describePasskey(cipherId);
+
+        // Give the user a short window to intervene before the credential is used. Choosing
+        // manual falls through to the normal picker below rather than failing the request.
+        const decision =
+          this.tab == null
+            ? "continue"
+            : await this.getNotificationBackground().requestPasskeyAutoAllowDecision(
+                this.tab,
+                info.site,
+                info.userName,
+              );
+
+        if (decision === "continue") {
+          await this.notifyPasskeyAutoAllowed(info);
+          return { cipherId, userVerified: userVerification };
+        }
       }
     }
 
@@ -316,28 +332,49 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
   }
 
   /**
+   * Reads the display details of a passkey once, so the question and the result notice describe
+   * the same credential without decrypting twice.
+   *
+   * `cipherService.get` returns the domain model, whose `rpId` / `userName` are `EncString`
+   * objects; rendering those yields "[object Object]". Decrypting yields the view, where both
+   * fields are plain strings.
+   */
+  private async describePasskey(
+    cipherId: string,
+  ): Promise<{ site: string; userName: string | null }> {
+    try {
+      const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
+      const cipher = await this.cipherService.get(cipherId, userId);
+      if (cipher == null) {
+        return { site: this.tab?.url ?? "", userName: null };
+      }
+
+      const cipherView = await this.cipherService.decrypt(cipher, userId);
+      const passkey = cipherView?.login?.fido2Credentials?.[0];
+
+      return {
+        site: passkey?.rpId || this.tab?.url || "",
+        userName: passkey?.userName ?? null,
+      };
+    } catch {
+      // Describing the credential is cosmetic; never let it block an authentication.
+      return { site: this.tab?.url ?? "", userName: null };
+    }
+  }
+
+  /**
    * Tells the user why no picker appeared, naming the site, account and time left.
    *
    * The page-level bar is preferred because a passkey ceremony always happens inside a page,
    * and the popup is usually closed at that moment. The system notification is a fallback for
    * pages where the content script cannot render the bar.
    */
-  private async notifyPasskeyAutoAllowed(cipherId: string): Promise<void> {
+  private async notifyPasskeyAutoAllowed(info: {
+    site: string;
+    userName: string | null;
+  }): Promise<void> {
     try {
-      const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
-      const cipher = await this.cipherService.get(cipherId, userId);
-      if (cipher == null) {
-        return;
-      }
-
-      // `cipherService.get` returns the domain model, whose `rpId` / `userName` are `EncString`
-      // objects; rendering those yields "[object Object]". Decrypting yields the view, where
-      // both fields are plain strings.
-      const cipherView = await this.cipherService.decrypt(cipher, userId);
-      const passkey = cipherView?.login?.fido2Credentials?.[0];
-
-      const site = passkey?.rpId || this.tab?.url || "";
-      const userName = passkey?.userName ?? null;
+      const { site, userName } = info;
 
       if (!this.passkeyAutoAllowService.shouldNotify(site)) {
         return;

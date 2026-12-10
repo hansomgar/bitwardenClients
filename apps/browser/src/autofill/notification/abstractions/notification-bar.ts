@@ -1,12 +1,15 @@
 import { Theme } from "@bitwarden/common/platform/enums";
 
-import { PasskeyAutoAllowNotificationParams } from "../../content/components/notification/passkey-auto-allow/types";
 import { NotificationCipherData } from "../../../autofill/content/components/cipher/types";
 import {
   FolderView,
   OrgView,
   CollectionView,
 } from "../../../autofill/content/components/common-types";
+import {
+  PasskeyAutoAllowConfirmParams,
+  PasskeyAutoAllowNotificationParams,
+} from "../../content/components/notification/passkey-auto-allow/types";
 
 const NotificationTypes = {
   /** represents scenarios handling saving new ciphers after form submit */
@@ -19,6 +22,8 @@ const NotificationTypes = {
   AtRiskPassword: "at-risk-password",
   /** tells the user a passkey was used without a confirmation prompt */
   PasskeyAutoAllow: "passkey-auto-allow",
+  /** asks whether the pending passkey may be used without the picker */
+  PasskeyAutoAllowConfirm: "passkey-auto-allow-confirm",
 } as const;
 
 /**
@@ -57,7 +62,11 @@ type NotificationBarIframeInitData = {
    * Type-erased payload for the notification.
    * Use type guards like `isAtRiskPasswordNotification` to read this field.
    */
-  params?: AtRiskPasswordNotificationParams | PasskeyAutoAllowNotificationParams | unknown;
+  params?:
+    | AtRiskPasswordNotificationParams
+    | PasskeyAutoAllowNotificationParams
+    | PasskeyAutoAllowConfirmParams
+    | unknown;
   /**
    * When true, the notification bar opens directly in the confirmation (post-save) state,
    * skipping the "Save login?" prompt. Use `confirmationData` to provide the cipher details.

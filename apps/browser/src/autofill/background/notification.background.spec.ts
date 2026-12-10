@@ -260,6 +260,219 @@ describe("NotificationBackground", () => {
     });
   });
 
+  describe("passkey auto-allow notice", () => {
+    const tab = createChromeTabMock({ id: 7, url: "https://github.com/login" });
+
+    beforeEach(() => {
+      jest.spyOn(BrowserApi, "tabSendMessageData").mockResolvedValue(undefined);
+    });
+
+    it("queues the notice so it survives the post-login redirect", async () => {
+      const shown = await notificationBackground.showPasskeyAutoAllowNotice(
+        tab,
+        "github.com",
+        "dev@example.com",
+        27,
+      );
+
+      expect(shown).toBe(true);
+      const queued = notificationBackground["notificationQueue"].filter(
+        (m) => m.type === NotificationType.PasskeyAutoAllow,
+      );
+      expect(queued).toHaveLength(1);
+      expect(queued[0].domain).toBe("github.com");
+      expect(queued[0].data).toEqual({
+        site: "github.com",
+        account: "dev@example.com",
+        remainingMinutes: 27,
+      });
+    });
+
+    it("delivers the notice to the page immediately", async () => {
+      await notificationBackground.showPasskeyAutoAllowNotice(tab, "github.com", null, 5);
+
+      expect(BrowserApi.tabSendMessageData).toHaveBeenCalledWith(
+        tab,
+        "openNotificationBar",
+        expect.objectContaining({ type: NotificationType.PasskeyAutoAllow }),
+      );
+    });
+
+    it("re-delivers after a same-domain navigation, which is what a login redirect looks like", async () => {
+      await notificationBackground.showPasskeyAutoAllowNotice(tab, "github.com", null, 5);
+      (BrowserApi.tabSendMessageData as jest.Mock).mockClear();
+
+      // The redirected page's content script checks in on the same tab and domain.
+      const redirected = createChromeTabMock({ id: 7, url: "https://github.com/" });
+      await notificationBackground["doNotificationQueueCheck"](redirected);
+
+      expect(BrowserApi.tabSendMessageData).toHaveBeenCalledWith(
+        redirected,
+        "openNotificationBar",
+        expect.objectContaining({ type: NotificationType.PasskeyAutoAllow }),
+      );
+    });
+
+    it("does not re-deliver once the notice has expired", async () => {
+      await notificationBackground.showPasskeyAutoAllowNotice(tab, "github.com", null, 5);
+      const queued = notificationBackground["notificationQueue"].find(
+        (m) => m.type === NotificationType.PasskeyAutoAllow,
+      )!;
+      queued.expires = new Date(Date.now() - 1000);
+      (BrowserApi.tabSendMessageData as jest.Mock).mockClear();
+
+      await notificationBackground["doNotificationQueueCheck"](tab);
+
+      expect(BrowserApi.tabSendMessageData).not.toHaveBeenCalled();
+      expect(
+        notificationBackground["notificationQueue"].filter(
+          (m) => m.type === NotificationType.PasskeyAutoAllow,
+        ),
+      ).toHaveLength(0);
+    });
+
+    it("replaces an earlier notice for the same tab instead of stacking them", async () => {
+      await notificationBackground.showPasskeyAutoAllowNotice(tab, "github.com", "a", 5);
+      await notificationBackground.showPasskeyAutoAllowNotice(tab, "github.com", "b", 4);
+
+      const queued = notificationBackground["notificationQueue"].filter(
+        (m) => m.type === NotificationType.PasskeyAutoAllow,
+      );
+      expect(queued).toHaveLength(1);
+      expect(queued[0].data.account).toBe("b");
+    });
+
+    it("refuses to queue when the tab has no extractable domain", async () => {
+      const noDomain = createChromeTabMock({ id: 8, url: undefined });
+      const shown = await notificationBackground.showPasskeyAutoAllowNotice(
+        noDomain,
+        "github.com",
+        null,
+        5,
+      );
+
+      expect(shown).toBe(false);
+    });
+  });
+
+  describe("passkey auto-allow pre-allow question", () => {
+    const tab = createChromeTabMock({ id: 11, url: "https://github.com/login" });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(BrowserApi, "tabSendMessageData").mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** Reads the request id the background handed to the page. */
+    const requestIdFromBar = () => {
+      const call = (BrowserApi.tabSendMessageData as jest.Mock).mock.calls.find(
+        ([, command]) => command === "openNotificationBar",
+      );
+      return call[2].params.requestId as string;
+    };
+
+    it("asks the page before allowing the credential", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(
+        tab,
+        "github.com",
+        "dev@example.com",
+      );
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(BrowserApi.tabSendMessageData).toHaveBeenCalledWith(
+        tab,
+        "openNotificationBar",
+        expect.objectContaining({ type: NotificationType.PasskeyAutoAllowConfirm }),
+      );
+
+      jest.advanceTimersByTime(3000);
+      await expect(pending).resolves.toBe("continue");
+    });
+
+    it("continues on its own when the user does not answer", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      jest.advanceTimersByTime(3000);
+      await expect(pending).resolves.toBe("continue");
+    });
+
+    it("continues immediately when the user chooses continue", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId: requestIdFromBar(), decision: "continue" } } as any,
+        { tab } as chrome.runtime.MessageSender,
+      );
+
+      await expect(pending).resolves.toBe("continue");
+    });
+
+    it("falls back to the picker when the user chooses manual", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId: requestIdFromBar(), decision: "manual" } } as any,
+        { tab } as chrome.runtime.MessageSender,
+      );
+
+      await expect(pending).resolves.toBe("manual");
+    });
+
+    it("ignores a late answer after the window already elapsed", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+      const requestId = requestIdFromBar();
+
+      jest.advanceTimersByTime(3000);
+      await expect(pending).resolves.toBe("continue");
+
+      // A manual answer arriving afterwards must not reopen or change the settled request.
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId, decision: "manual" } } as any,
+        { tab } as chrome.runtime.MessageSender,
+      );
+      expect(notificationBackground["pendingPasskeyAutoAllowDecisions"].size).toBe(0);
+    });
+
+    it("ignores an answer coming from a different tab", async () => {
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      await notificationBackground["handlePasskeyAutoAllowDecision"](
+        { data: { requestId: requestIdFromBar(), decision: "manual" } } as any,
+        { tab: createChromeTabMock({ id: 999, url: "https://evil.example" }) } as any,
+      );
+
+      expect(notificationBackground["pendingPasskeyAutoAllowDecisions"].size).toBe(1);
+
+      jest.advanceTimersByTime(3000);
+      await expect(pending).resolves.toBe("continue");
+    });
+
+    it("falls back to the picker when the question cannot reach the page", async () => {
+      (BrowserApi.tabSendMessageData as jest.Mock).mockRejectedValue(new Error("no receiver"));
+
+      const pending = notificationBackground.requestPasskeyAutoAllowDecision(tab, "github.com", null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      await expect(pending).resolves.toBe("manual");
+    });
+
+    it("falls back to the picker when the tab has no domain to ask on", async () => {
+      const noDomain = createChromeTabMock({ id: 12, url: undefined });
+      await expect(
+        notificationBackground.requestPasskeyAutoAllowDecision(noDomain, "github.com", null),
+      ).resolves.toBe("manual");
+    });
+  });
+
   describe("getOrgData", () => {
     it("omits disabled organizations from the notification bar vault list for cipher flows", async () => {
       organizationService.organizations$.mockReturnValue(

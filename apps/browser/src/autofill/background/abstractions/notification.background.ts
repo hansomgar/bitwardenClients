@@ -65,11 +65,30 @@ export type AtRiskPasswordQueueMessage = NotificationQueueMessage<
   AtRiskPasswordNotificationData
 >;
 
+/**
+ * Queue-time data for the passkey auto-allow notice.
+ *
+ * Unlike the save-login notices this is purely informational: the ceremony already succeeded,
+ * so nothing is pending on the user. It is queued only so the notice survives the redirect
+ * that most sites perform right after a successful sign-in.
+ */
+export type PasskeyAutoAllowNotificationData = {
+  site: string;
+  account: string | null;
+  remainingMinutes: number;
+};
+
+export type PasskeyAutoAllowQueueMessage = NotificationQueueMessage<
+  typeof NotificationType.PasskeyAutoAllow,
+  PasskeyAutoAllowNotificationData
+>;
+
 export type NotificationQueueMessageItem =
   | AddLoginQueueMessage
   | AddChangePasswordNotificationQueueMessage
   | AddUnlockVaultQueueMessage
-  | AtRiskPasswordQueueMessage;
+  | AtRiskPasswordQueueMessage
+  | PasskeyAutoAllowQueueMessage;
 
 export type LockedVaultPendingNotificationsData = {
   commandToRetry: {
@@ -136,6 +155,16 @@ export type NotificationBackgroundExtensionMessageHandlers = {
   bgOpenChangePasswordUrl: ({ message, sender }: BackgroundOnMessageHandlerParams) => Promise<void>;
   bgAdjustNotificationBar: ({ message, sender }: BackgroundOnMessageHandlerParams) => Promise<void>;
   bgRemoveTabFromNotificationQueue: ({ sender }: BackgroundSenderParam) => void;
+  /**
+   * Closes the passkey auto-allow bar and drops its queue entry, so a later navigation in the
+   * same tab does not bring the notice back.
+   */
+  bgDismissPasskeyAutoAllowNotice: ({ sender }: BackgroundSenderParam) => Promise<void>;
+  /** Answers the pre-allow question raised by {@link requestPasskeyAutoAllowDecision}. */
+  bgPasskeyAutoAllowDecision: ({
+    message,
+    sender,
+  }: BackgroundOnMessageHandlerParams) => Promise<void>;
   bgSaveCipher: ({ message, sender }: BackgroundOnMessageHandlerParams) => void;
   bgOpenAddEditVaultItemPopout: ({
     message,
