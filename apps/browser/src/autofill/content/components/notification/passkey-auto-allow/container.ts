@@ -9,7 +9,7 @@ import {
   passkeyBodyStyles,
   passkeyCardStyles,
   passkeyMetaStyles,
-  passkeySiteStyles,
+  passkeySubjectStyles,
 } from "./card";
 import {
   PasskeyAutoAllowNotificationParams,
@@ -48,7 +48,10 @@ export function PasskeyAutoAllowNotification({
     String(remainingMinutes),
   ]);
 
-  const meta = account ? `${account} · ${remaining}` : remaining;
+  // The account is the headline: it is what the user must recognise. The site drops to the
+  // supporting line alongside the time left. With no account name, the site stands in.
+  const subject = account || site;
+  const meta = account ? `${site} · ${remaining}` : remaining;
 
   return html`
     <div
@@ -65,7 +68,7 @@ export function PasskeyAutoAllowNotification({
       <div class=${passkeyBodyStyles(theme)} data-testid="${notificationTestId}-body">
         <div>
           ${chrome.i18n.getMessage("passkeyAutoAllowNoticePrefix")}
-          <span class=${passkeySiteStyles}>${site}</span>
+          <span class=${passkeySubjectStyles}>${subject}</span>
           ${chrome.i18n.getMessage("passkeyAutoAllowNoticeSuffix")}
         </div>
         <span class=${passkeyMetaStyles(theme)} data-testid="${notificationTestId}-remaining">

@@ -33,11 +33,16 @@ export const passkeyBodyStyles = (theme: Theme) => css`
   color: ${themes[theme].text.main};
 `;
 
-export const passkeySiteStyles = css`
+/**
+ * The subject of the notice — the account being signed in. It carries the weight because that
+ * is what the user has to recognise; the site is already obvious from the page they are on.
+ */
+export const passkeySubjectStyles = css`
   font-weight: 600;
 `;
 
-export const passkeyAccountStyles = (theme: Theme) => css`
+/** Supporting context: the site, the time left. Quieter than the subject. */
+export const passkeyContextStyles = (theme: Theme) => css`
   color: ${themes[theme].text.muted};
 `;
 

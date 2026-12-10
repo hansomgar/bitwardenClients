@@ -8,15 +8,15 @@ import { spacing, themes } from "../../constants/styles";
 import { NotificationHeader } from "../header";
 
 import {
-  passkeyAccountStyles,
   passkeyBodyStyles,
   passkeyButtonStyles,
   passkeyCardStyles,
+  passkeyContextStyles,
   passkeyFooterStyles,
   passkeyGhostButtonStyles,
   passkeyPrimaryButtonStyles,
   passkeySeparatorStyles,
-  passkeySiteStyles,
+  passkeySubjectStyles,
 } from "./card";
 import { PasskeyAutoAllowConfirmParams, PasskeyAutoAllowConfirmType } from "./types";
 
@@ -108,10 +108,10 @@ export function PasskeyAutoAllowConfirmNotification({
         handleCloseNotification: handleManual,
       })}
       <div class=${passkeyBodyStyles(theme)} data-testid="${notificationTestId}-body">
-        <span class=${passkeySiteStyles}>${site}</span>
+        <span class=${passkeySubjectStyles}>${account || site}</span>
         ${account
           ? html`<span class=${passkeySeparatorStyles(theme)}>·</span>
-              <span class=${passkeyAccountStyles(theme)}>${account}</span>`
+              <span class=${passkeyContextStyles(theme)}>${site}</span>`
           : null}
       </div>
       <div class=${passkeyFooterStyles}>

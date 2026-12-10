@@ -31,10 +31,10 @@ import { isAtRiskPasswordNotification } from "./utils";
 let notificationBarIframeInitData: NotificationBarIframeInitData = {};
 
 /**
- * How long the passkey auto-allow result bar stays on screen. The question already gave the
- * user a window to react, so this one only needs to confirm what happened.
+ * How long the passkey auto-allow result bar stays on screen. Long enough to read the account
+ * and the time left, short enough not to linger over the page the user is signing into.
  */
-const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 2000;
+const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 3000;
 
 /**
  * Reports the passkey card's height so the host container fits it exactly.
