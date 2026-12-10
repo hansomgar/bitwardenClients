@@ -192,6 +192,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     getInlineMenuIdentitiesVisibility: () => this.getInlineMenuIdentitiesVisibility(),
     closeAutofillInlineMenu: ({ message, sender }) =>
       void this.withSenderTab(sender, () => this.closeInlineMenu(sender, message)),
+    filterAutofillInlineMenuByInput: ({ message, sender }) =>
+      void this.withSenderTab(sender, (tab) => this.filterInlineMenuByInput(tab, sender, message)),
     checkAutofillInlineMenuFocused: ({ sender }) =>
       void this.withSenderTab(sender, () => this.checkInlineMenuFocused(sender)),
     focusAutofillInlineMenuList: () => this.focusInlineMenuList(),
@@ -523,6 +525,70 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (refocusField) {
       await BrowserApi.tabSendMessage(currentTab, { command: "focusMostRecentlyFocusedField" });
     }
+  }
+
+  /**
+   * Narrows the inline menu to the accounts matching what the user has typed so far.
+   *
+   * Prefix matches are listed before substring matches: typing the start of an address is the
+   * deliberate case, while a substring hit is a weaker signal and should not push the exact
+   * prefix matches down the list.
+   *
+   * Only usernames take part. Matching on the item name would surface entries the user cannot
+   * recognise from the characters they typed into a username box.
+   *
+   * When nothing matches the list is closed, which is the point where the menu stops being useful.
+   */
+  private async filterInlineMenuByInput(
+    tab: chrome.tabs.Tab,
+    sender: chrome.runtime.MessageSender,
+    message: OverlayBackgroundExtensionMessage,
+  ) {
+    const query = String(message.value ?? "").trim().toLowerCase();
+    if (!query) {
+      return;
+    }
+
+    const ciphers = await this.getInlineMenuCipherData();
+
+    const usernamesOf = (cipher: InlineMenuCipherData) =>
+      [cipher.login?.username, cipher.login?.passkey?.userName]
+        .filter((value): value is string => !!value)
+        .map((value) => value.toLowerCase());
+
+    const prefixMatches: InlineMenuCipherData[] = [];
+    const substringMatches: InlineMenuCipherData[] = [];
+
+    for (const cipher of ciphers) {
+      const usernames = usernamesOf(cipher);
+      if (usernames.some((name) => name.startsWith(query))) {
+        prefixMatches.push(cipher);
+      } else if (usernames.some((name) => name.includes(query))) {
+        substringMatches.push(cipher);
+      }
+    }
+
+    const matched = [...prefixMatches, ...substringMatches];
+
+    if (!matched.length) {
+      this.closeInlineMenu(sender, {
+        overlayElement: AutofillOverlayElement.List,
+        forceCloseInlineMenu: true,
+      });
+      return;
+    }
+
+    if (!this.checkIsInlineMenuListVisible()) {
+      await this.openInlineMenu(sender);
+    }
+
+    this.postMessageToPort(this.inlineMenuListPort, {
+      command: "updateAutofillInlineMenuListCiphers",
+      ciphers: matched,
+      showInlineMenuAccountCreation: false,
+      showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
+      focusedFieldHasValue: true,
+    });
   }
 
   /**

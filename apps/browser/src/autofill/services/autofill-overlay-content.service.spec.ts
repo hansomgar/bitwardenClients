@@ -11,6 +11,7 @@ import {
   MAX_SUB_FRAME_DEPTH,
   RedirectFocusDirection,
 } from "../enums/autofill-overlay.enum";
+import { AutofillFieldQualifier } from "../enums/autofill-field.enums";
 import AutofillField from "../models/autofill-field";
 import AutofillForm from "../models/autofill-form";
 import AutofillPageDetails from "../models/autofill-page-details";
@@ -497,7 +498,7 @@ describe("AutofillOverlayContentService", () => {
           );
         });
 
-        it("Closes the inline menu list and does not re-open the inline menu if the field has a value", async () => {
+        it("narrows the inline menu instead of closing it when a username field has a value", async () => {
           (autofillFieldElement as HTMLInputElement).value = "test";
 
           await autofillOverlayContentService.setupOverlayListeners(
@@ -508,11 +509,45 @@ describe("AutofillOverlayContentService", () => {
           autofillFieldElement.dispatchEvent(new Event("input"));
           await flushPromises();
 
+          expect(sendExtensionMessageSpy).toHaveBeenCalledWith("filterAutofillInlineMenuByInput", {
+            value: "test",
+          });
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+            "closeAutofillInlineMenu",
+            expect.objectContaining({ overlayElement: AutofillOverlayElement.List }),
+          );
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith("openAutofillInlineMenu");
+        });
+
+        it("still closes the inline menu when a non-username field has a value", async () => {
+          const passwordElement = document.getElementById(
+            "password-field",
+          ) as ElementWithOpId<FormFieldElement>;
+          (passwordElement as HTMLInputElement).value = "secret";
+          const passwordData = createAutofillFieldMock({
+            opid: "password-field",
+            form: "validFormId",
+            elementNumber: 2,
+            type: "password",
+            fieldQualifier: AutofillFieldQualifier.password,
+          });
+
+          await autofillOverlayContentService.setupOverlayListeners(
+            passwordElement,
+            passwordData,
+            pageDetailsMock,
+          );
+          passwordElement.dispatchEvent(new Event("input"));
+          await flushPromises();
+
           expect(sendExtensionMessageSpy).toHaveBeenCalledWith("closeAutofillInlineMenu", {
             overlayElement: AutofillOverlayElement.List,
             forceCloseInlineMenu: true,
           });
-          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith("openAutofillInlineMenu");
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+            "filterAutofillInlineMenuByInput",
+            expect.anything(),
+          );
         });
 
         it("opens the inline menu if the field does not have a value", async () => {

@@ -798,7 +798,11 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   /**
    * Triggers when the form field element receives an input event. This method will
    * store the modified form element data for use when the user attempts to add a new
-   * vault item. It also acts to remove the inline menu list while the user is typing.
+   * vault item.
+   *
+   * On a username field the typed text narrows the inline menu instead of dismissing it, so the
+   * user can keep picking from the accounts that still match. Other fields keep the original
+   * behaviour of hiding the list while typing.
    *
    * @param formFieldElement - The form field element that triggered the input event.
    */
@@ -815,14 +819,29 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       return;
     }
 
+    const value = formFieldElement.value ?? "";
+
+    if (!value) {
+      // Cleared: bring the full list back.
+      await this.sendExtensionMessage("closeAutofillInlineMenu", {
+        overlayElement: AutofillOverlayElement.List,
+        forceCloseInlineMenu: true,
+      });
+      await this.sendExtensionMessage("openAutofillInlineMenu");
+      return;
+    }
+
+    // `storeModifiedFormElement` has already qualified the field, so the qualifier is available.
+    const fieldData = this.formFieldElements.get(formFieldElement);
+    if (fieldData?.fieldQualifier === AutofillFieldQualifier.username) {
+      await this.sendExtensionMessage("filterAutofillInlineMenuByInput", { value });
+      return;
+    }
+
     await this.sendExtensionMessage("closeAutofillInlineMenu", {
       overlayElement: AutofillOverlayElement.List,
       forceCloseInlineMenu: true,
     });
-
-    if (!formFieldElement?.value) {
-      await this.sendExtensionMessage("openAutofillInlineMenu");
-    }
   }
 
   /**

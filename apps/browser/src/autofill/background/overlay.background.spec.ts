@@ -2173,6 +2173,118 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("filterAutofillInlineMenuByInput message handler", () => {
+      const tab = createChromeTabMock({ id: 2, url: "https://example.com" });
+      const sender = mock<chrome.runtime.MessageSender>({ tab, frameId: 0 });
+
+      const cipherData = (username: string) =>
+        mock<InlineMenuCipherData>({
+          id: username,
+          name: `item for ${username}`,
+          login: { username, passkey: null },
+        });
+
+      beforeEach(() => {
+        overlayBackground["inlineMenuListPort"] = listPortSpy;
+        jest
+          .spyOn(overlayBackground as any, "getInlineMenuCipherData")
+          .mockResolvedValue([
+            cipherData("ahansogar@outlook.com"),
+            cipherData("bhsoga@outlook.com"),
+            cipherData("chansogar@outlook.com"),
+          ]);
+      });
+
+      const sentCiphers = () => {
+        const call = (listPortSpy.postMessage as jest.Mock).mock.calls.find(
+          ([m]) => m.command === "updateAutofillInlineMenuListCiphers",
+        );
+        return call?.[0].ciphers.map((c: InlineMenuCipherData) => c.login.username);
+      };
+
+      it("keeps only the accounts whose username starts with the typed text", async () => {
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "ah" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(sentCiphers()).toEqual(["ahansogar@outlook.com"]);
+      });
+
+      it("lists prefix matches before substring matches", async () => {
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "soga" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        // None start with "soga", so all three are substring hits and keep their order.
+        expect(sentCiphers()).toEqual([
+          "ahansogar@outlook.com",
+          "bhsoga@outlook.com",
+          "chansogar@outlook.com",
+        ]);
+      });
+
+      it("ranks a prefix match above a substring match", async () => {
+        (overlayBackground as any).getInlineMenuCipherData.mockResolvedValue([
+          cipherData("x-ah-team@outlook.com"),
+          cipherData("ahansogar@outlook.com"),
+        ]);
+
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "ah" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(sentCiphers()).toEqual(["ahansogar@outlook.com", "x-ah-team@outlook.com"]);
+      });
+
+      it("matches case-insensitively", async () => {
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "AH" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(sentCiphers()).toEqual(["ahansogar@outlook.com"]);
+      });
+
+      it("closes the list when nothing matches", async () => {
+        const closeSpy = jest.spyOn(overlayBackground as any, "closeInlineMenu");
+
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "zzz" },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(closeSpy).toHaveBeenCalledWith(
+          sender,
+          expect.objectContaining({ forceCloseInlineMenu: true }),
+        );
+        expect(sentCiphers()).toBeUndefined();
+      });
+
+      it("ignores an empty query", async () => {
+        sendMockExtensionMessage(
+          { command: "filterAutofillInlineMenuByInput", value: "   " },
+          sender,
+          sendResponse,
+        );
+        await flushPromises();
+
+        expect(sentCiphers()).toBeUndefined();
+      });
+    });
+
     describe("updateFocusedFieldData message handler", () => {
       it("sends a message to the sender frame to unset the most recently focused field data when the currently focused field does not belong to the sender", async () => {
         const tab = createChromeTabMock({ id: 2 });
