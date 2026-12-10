@@ -190,6 +190,16 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
   }
 
   /**
+   * Whether the list is currently attached to the page.
+   *
+   * This is synchronous on purpose: clearing a username field must restore the list without a
+   * close/open round trip, while a list hidden by a no-match filter needs reopening.
+   */
+  isInlineMenuListOpen() {
+    return !!this.listElement?.isConnected;
+  }
+
+  /**
    * Updates the position of both the inline menu button and inline menu list.
    */
   private async appendInlineMenuElements({ overlayElement }: AutofillExtensionMessage) {

@@ -167,6 +167,21 @@ describe("AutofillInlineMenuContainer", () => {
       expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "*");
     });
 
+    it("forwards a forced list close from the inline menu iframe", () => {
+      const token = autofillInlineMenuContainer["token"];
+      const message = {
+        command: "closeAutofillInlineMenu",
+        overlayElement: "autofill-inline-menu-list",
+        forceCloseInlineMenu: true,
+        portKey,
+        token,
+      };
+
+      postWindowMessage(message, "null", iframe.contentWindow as any);
+
+      expect(port.postMessage).toHaveBeenCalledWith(message);
+    });
+
     it("ignores messages from iframe with invalid token", () => {
       const message = { command: "checkInlineMenuButtonFocused", portKey, token: "invalid-token" };
 

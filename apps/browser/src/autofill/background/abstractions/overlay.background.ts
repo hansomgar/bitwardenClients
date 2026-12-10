@@ -184,6 +184,8 @@ export type OverlayPortMessage = {
   addNewCipherType?: CipherType;
   usePasskey?: boolean;
   height?: number;
+  forceCloseInlineMenu?: boolean;
+  overlayElement?: string;
   backgroundColorScheme?: "light" | "dark";
   viewsCipherData?: InlineMenuCipherData;
   loginUrl?: string;
@@ -314,6 +316,7 @@ export type InlineMenuListPortMessageHandlers = {
   viewSelectedCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
   redirectAutofillInlineMenuFocusOut: ({ message, port }: PortOnMessageHandlerParams) => void;
   updateAutofillInlineMenuListHeight: ({ message, port }: PortOnMessageHandlerParams) => void;
+  closeAutofillInlineMenu: ({ message, port }: PortOnMessageHandlerParams) => void;
   refreshGeneratedPassword: () => Promise<void>;
   fillGeneratedPassword: ({ port }: PortConnectionParam) => Promise<void>;
   refreshOverlayCiphers: () => Promise<void>;

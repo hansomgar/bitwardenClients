@@ -5,6 +5,7 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import { InlineMenuCipherData } from "../../../../background/abstractions/overlay.background";
+import { AutofillOverlayElement } from "../../../../enums/autofill-overlay.enum";
 import {
   createAutofillOverlayCipherDataMock,
   createInitAutofillInlineMenuListMessageMock,
@@ -105,14 +106,18 @@ describe("AutofillInlineMenuList", () => {
       expect(keys()).toEqual(["1", "2", "3"]);
     });
 
-    it("asks the parent to close the menu when nothing matches", async () => {
+    it("force-closes only the list when nothing matches, even while the field is focused", async () => {
       const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
       parentSpy.mockClear();
 
       autofillInlineMenuList["narrowListByTypedValue"]("zzz");
 
       expect(parentSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ command: "closeAutofillInlineMenu" }),
+        expect.objectContaining({
+          command: "closeAutofillInlineMenu",
+          overlayElement: AutofillOverlayElement.List,
+          forceCloseInlineMenu: true,
+        }),
         expect.anything(),
       );
     });

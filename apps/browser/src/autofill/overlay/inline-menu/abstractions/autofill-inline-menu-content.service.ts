@@ -17,5 +17,7 @@ export interface AutofillInlineMenuContentService {
    * does not wait on a background round trip.
    */
   narrowInlineMenuList: (value: string) => void;
+  /** Whether the list is attached to the page, without asking the background. */
+  isInlineMenuListOpen: () => boolean;
   destroy(): void;
 }

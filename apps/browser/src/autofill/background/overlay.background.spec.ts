@@ -3564,6 +3564,34 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("closeAutofillInlineMenu message handler", () => {
+      it("force-closes the list through the port while the username field is focused", async () => {
+        sendMockExtensionMessage({
+          command: "updateIsFieldCurrentlyFocused",
+          isFieldCurrentlyFocused: true,
+        });
+        await flushPromises();
+        tabsSendMessageSpy.mockClear();
+
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "closeAutofillInlineMenu",
+          overlayElement: AutofillOverlayElement.List,
+          forceCloseInlineMenu: true,
+          portKey,
+        });
+        await flushPromises();
+
+        expect(tabsSendMessageSpy).toHaveBeenCalledWith(
+          sender.tab,
+          {
+            command: "closeAutofillInlineMenu",
+            overlayElement: AutofillOverlayElement.List,
+          },
+          { frameId: 0 },
+        );
+      });
+    });
+
     describe("unlockVault message handler", () => {
       it("opens the unlock vault popout", async () => {
         activeAccountStatusMock$.next(AuthenticationStatus.Locked);

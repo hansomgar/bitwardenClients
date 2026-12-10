@@ -554,6 +554,54 @@ describe("AutofillOverlayContentService", () => {
           expect(narrowSpy).not.toHaveBeenCalled();
         });
 
+        it("restores the full list locally when a username field is cleared while open", async () => {
+          const narrowSpy = jest.fn();
+          autofillOverlayContentService["inlineMenuContentService"] = {
+            narrowInlineMenuList: narrowSpy,
+            isInlineMenuListOpen: jest.fn().mockReturnValue(true),
+          } as any;
+          (autofillFieldElement as HTMLInputElement).value = "";
+
+          await autofillOverlayContentService.setupOverlayListeners(
+            autofillFieldElement,
+            autofillFieldData,
+            pageDetailsMock,
+          );
+          autofillFieldElement.dispatchEvent(new Event("input"));
+          await flushPromises();
+
+          expect(narrowSpy).toHaveBeenCalledWith("");
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+            "closeAutofillInlineMenu",
+            expect.anything(),
+          );
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith("openAutofillInlineMenu");
+        });
+
+        it("opens the full list without closing first when a cleared field's list is hidden", async () => {
+          const narrowSpy = jest.fn();
+          autofillOverlayContentService["inlineMenuContentService"] = {
+            narrowInlineMenuList: narrowSpy,
+            isInlineMenuListOpen: jest.fn().mockReturnValue(false),
+          } as any;
+          (autofillFieldElement as HTMLInputElement).value = "";
+
+          await autofillOverlayContentService.setupOverlayListeners(
+            autofillFieldElement,
+            autofillFieldData,
+            pageDetailsMock,
+          );
+          autofillFieldElement.dispatchEvent(new Event("input"));
+          await flushPromises();
+
+          expect(sendExtensionMessageSpy).toHaveBeenCalledWith("openAutofillInlineMenu");
+          expect(narrowSpy).not.toHaveBeenCalled();
+          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+            "closeAutofillInlineMenu",
+            expect.anything(),
+          );
+        });
+
         it("opens the inline menu if the field does not have a value", async () => {
           await autofillOverlayContentService.setupOverlayListeners(
             autofillFieldElement,

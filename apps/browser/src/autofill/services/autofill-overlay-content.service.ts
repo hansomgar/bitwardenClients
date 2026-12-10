@@ -823,22 +823,29 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
 
     const value = formFieldElement.value ?? "";
 
+    // `storeModifiedFormElement` has already qualified the field, so the qualifier is available.
+    const fieldData = this.formFieldElements.get(formFieldElement);
+    const inlineMenuContentService = this.inlineMenuContentService;
+
+    if (fieldData?.fieldQualifier === AutofillFieldQualifier.username && inlineMenuContentService) {
+      if (!value && !inlineMenuContentService.isInlineMenuListOpen()) {
+        // A no-match filter may already have hidden the list; an empty field opens the full set
+        // through the existing path. No close first, so there is no visible close/open flicker.
+        await this.sendExtensionMessage("openAutofillInlineMenu");
+      } else {
+        // Straight to the list iframe: it already holds the full list. This also restores every
+        // candidate when the field is cleared while the list is open.
+        inlineMenuContentService.narrowInlineMenuList(value);
+      }
+      return;
+    }
+
     if (!value) {
-      // Cleared: bring the full list back.
       await this.sendExtensionMessage("closeAutofillInlineMenu", {
         overlayElement: AutofillOverlayElement.List,
         forceCloseInlineMenu: true,
       });
       await this.sendExtensionMessage("openAutofillInlineMenu");
-      return;
-    }
-
-    // `storeModifiedFormElement` has already qualified the field, so the qualifier is available.
-    const fieldData = this.formFieldElements.get(formFieldElement);
-    if (fieldData?.fieldQualifier === AutofillFieldQualifier.username) {
-      // Straight to the list iframe: it already holds the full list, so routing through the
-      // background would add a round trip to every keystroke.
-      this.inlineMenuContentService?.narrowInlineMenuList(value);
       return;
     }
 

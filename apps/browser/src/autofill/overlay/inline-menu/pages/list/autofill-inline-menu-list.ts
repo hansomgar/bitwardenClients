@@ -8,7 +8,7 @@ import { EVENTS, UPDATE_PASSKEYS_HEADINGS_ON_SCROLL } from "@bitwarden/common/au
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 
 import { InlineMenuCipherData } from "../../../../background/abstractions/overlay.background";
-import { InlineMenuFillType } from "../../../../enums/autofill-overlay.enum";
+import { AutofillOverlayElement, InlineMenuFillType } from "../../../../enums/autofill-overlay.enum";
 import { buildSvgDomElement, specialCharacterToKeyMap, throttle } from "../../../../utils";
 import { EventSecurity } from "../../../../utils/event-security";
 import {
@@ -643,8 +643,13 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const matched = [...prefixMatches, ...substringMatches];
 
     if (!matched.length) {
-      // Nothing left to pick from, so the menu stops being useful.
-      this.postMessageToParent({ command: "closeAutofillInlineMenu" });
+      // Force-close only the list: the user is still typing in the focused field, so the normal
+      // focus-preserving close would leave the previous matches on screen.
+      this.postMessageToParent({
+        command: "closeAutofillInlineMenu",
+        overlayElement: AutofillOverlayElement.List,
+        forceCloseInlineMenu: true,
+      });
       return;
     }
 
