@@ -16,6 +16,14 @@ import { PolicyType } from "@bitwarden/common/admin-console/enums";
 import { Policy } from "@bitwarden/common/admin-console/models/domain/policy";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
+import {
+  PasskeyAutoAllowDuration,
+  PasskeyAutoAllowServiceAbstraction,
+} from "@bitwarden/common/auth/passkey-auto-allow";
+import {
+  UiLockServiceAbstraction,
+  UiLockTimeoutStringType,
+} from "@bitwarden/common/key-management/ui-lock";
 import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
 import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
@@ -83,7 +91,18 @@ describe("AccountSecurityComponent", () => {
   const dialogService = mock<DialogService>();
   const keyService = mock<KeyService>();
   const lockService = mock<LockService>();
-  const policyService = mock<PolicyService>();
+const uiLockService = {
+  getUiLockTimeout$: () => of(UiLockTimeoutStringType.Never),
+  setUiLockTimeout: jest.fn().mockResolvedValue(undefined),
+} as unknown as UiLockServiceAbstraction;
+const passkeyAutoAllowService = {
+  duration$: of(PasskeyAutoAllowDuration.Never),
+  expiresAt$: of(null),
+  remainingMs$: of(0),
+  isActive: jest.fn().mockResolvedValue(false),
+  setDuration: jest.fn().mockResolvedValue(undefined),
+  shouldNotify: jest.fn().mockReturnValue(true),
+} as unknown as PasskeyAutoAllowServiceAbstraction;  const policyService = mock<PolicyService>();
   const phishingDetectionSettingsService = mock<PhishingDetectionSettingsServiceAbstraction>();
   const pinServiceAbstraction = mock<PinServiceAbstraction>();
   const platformUtilsService = mock<PlatformUtilsService>();
@@ -134,6 +153,11 @@ describe("AccountSecurityComponent", () => {
         { provide: ToastService, useValue: mock<ToastService>() },
         { provide: UserVerificationService, useValue: mock<UserVerificationService>() },
         { provide: ValidationService, useValue: validationService },
+        { provide: UiLockServiceAbstraction, useValue: uiLockService },
+        {
+          provide: PasskeyAutoAllowServiceAbstraction,
+          useValue: passkeyAutoAllowService,
+        },
         { provide: LockService, useValue: lockService },
         {
           provide: AutomaticUserConfirmationService,

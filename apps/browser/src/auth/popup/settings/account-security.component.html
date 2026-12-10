@@ -148,6 +148,30 @@
 
       <bit-section>
         <bit-section-header>
+          <h2 bitTypography="h6">{{ "passkeyAutoAllowHeader" | i18n }}</h2>
+        </bit-section-header>
+        <bit-card>
+          <label for="passkeyAutoAllowDuration" class="tw-block tw-mb-1">{{
+            "passkeyAutoAllowDuration" | i18n
+          }}</label>
+          <bit-form-field>
+            <bit-select id="passkeyAutoAllowDuration" formControlName="passkeyAutoAllowDuration">
+              @for (option of passkeyAutoAllowOptions; track option.value) {
+                <bit-option [label]="option.label" [value]="option.value"></bit-option>
+              }
+            </bit-select>
+          </bit-form-field>
+          @if (passkeyAutoAllowRemaining$ | async; as remaining) {
+            <p class="tw-mb-2 tw-text-sm tw-font-medium tw-text-main">{{ remaining }}</p>
+          }
+          <p bitTypography="helper" class="tw-text-muted tw-mb-0">
+            {{ "passkeyAutoAllowDesc" | i18n }}
+          </p>
+        </bit-card>
+      </bit-section>
+
+      <bit-section>
+        <bit-section-header>
           <h2 bitTypography="h6">{{ "manageDevices" | i18n }}</h2>
         </bit-section-header>
         <bit-item>

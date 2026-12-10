@@ -80,6 +80,10 @@ import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abs
 import { EventCollectionService as EventCollectionServiceAbstraction } from "@bitwarden/common/dirt/event-logs";
 import { EventUploadService as EventUploadServiceAbstraction } from "@bitwarden/common/dirt/event-logs/abstractions/event-upload.service";
 import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
+import {
+  PasskeyAutoAllowService,
+  PasskeyAutoAllowServiceAbstraction,
+} from "@bitwarden/common/auth/passkey-auto-allow";
 import { PhishingDetectionSettingsService } from "@bitwarden/common/dirt/services/phishing-detection/phishing-detection-settings.service";
 import { ClientType } from "@bitwarden/common/enums";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
@@ -556,6 +560,11 @@ const safeProviders: SafeProvider[] = [
     provide: UiLockServiceAbstraction,
     useClass: UiLockService,
     deps: [StateProvider, PinServiceAbstraction, UserVerificationService, AccountService],
+  }),
+  safeProvider({
+    provide: PasskeyAutoAllowServiceAbstraction,
+    useClass: PasskeyAutoAllowService,
+    deps: [StateProvider],
   }),
   safeProvider({
     provide: PhishingDetectionSettingsServiceAbstraction,

@@ -15,8 +15,14 @@ import {
 } from "rxjs";
 
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
+import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
+import { PasskeyAutoAllowServiceAbstraction } from "@bitwarden/common/auth/passkey-auto-allow";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { UserRequestedFallbackAbortReason } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
+import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { SystemNotificationsService } from "@bitwarden/common/platform/system-notifications";
 import {
   Fido2UserInterfaceService as Fido2UserInterfaceServiceAbstraction,
   Fido2UserInterfaceSession,
@@ -119,7 +125,14 @@ export type BrowserFido2ParentWindowReference = chrome.tabs.Tab;
  * The user interface is implemented as a popout and the service uses the browser's messaging API to communicate with it.
  */
 export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServiceAbstraction<BrowserFido2ParentWindowReference> {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private passkeyAutoAllowService: PasskeyAutoAllowServiceAbstraction,
+    private cipherService: CipherService,
+    private systemNotificationService: SystemNotificationsService,
+    private i18nService: I18nService,
+    private accountService: AccountService,
+  ) {}
 
   async newSession(
     fallbackSupported: boolean,
@@ -130,6 +143,11 @@ export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServi
       this.authService,
       fallbackSupported,
       tab,
+      this.passkeyAutoAllowService,
+      this.cipherService,
+      this.systemNotificationService,
+      this.i18nService,
+      this.accountService,
       abortController,
     );
   }
@@ -140,12 +158,22 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     authService: AuthService,
     fallbackSupported: boolean,
     tab: chrome.tabs.Tab,
+    passkeyAutoAllowService: PasskeyAutoAllowServiceAbstraction,
+    cipherService: CipherService,
+    systemNotificationService: SystemNotificationsService,
+    i18nService: I18nService,
+    accountService: AccountService,
     abortController?: AbortController,
   ): Promise<BrowserFido2UserInterfaceSession> {
     return new BrowserFido2UserInterfaceSession(
       authService,
       fallbackSupported,
       tab,
+      passkeyAutoAllowService,
+      cipherService,
+      systemNotificationService,
+      i18nService,
+      accountService,
       abortController,
     );
   }
@@ -183,6 +211,11 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     private readonly authService: AuthService,
     private readonly fallbackSupported: boolean,
     private readonly tab: chrome.tabs.Tab,
+    private readonly passkeyAutoAllowService: PasskeyAutoAllowServiceAbstraction,
+    private readonly cipherService: CipherService,
+    private readonly systemNotificationService: SystemNotificationsService,
+    private readonly i18nService: I18nService,
+    private readonly accountService: AccountService,
     readonly abortController = new AbortController(),
     readonly sessionId = Utils.newGuid(),
   ) {
@@ -245,6 +278,18 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
       return { cipherId: cipherIds[0], userVerified: userVerification };
     }
 
+    // Temporary "passkey auto allow" window. Only a single matching credential is eligible:
+    // several matches means several accounts on the same site, and silently choosing one
+    // would sign the user into an account they did not pick. The vault lock is already
+    // enforced upstream by `ensureUnlockedVault`, so reaching this point means the vault is
+    // unlocked; this check only decides whether a click is still required.
+    if (cipherIds.length === 1 && !masterPasswordRepromptRequired) {
+      if (await this.passkeyAutoAllowService.isActive()) {
+        await this.notifyPasskeyAutoAllowed(cipherIds[0]);
+        return { cipherId: cipherIds[0], userVerified: userVerification };
+      }
+    }
+
     const data: BrowserFido2Message = {
       type: BrowserFido2MessageTypes.PickCredentialRequest,
       cipherIds,
@@ -257,6 +302,39 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     const response = await this.receive(BrowserFido2MessageTypes.PickCredentialResponse);
 
     return { cipherId: response.cipherId, userVerified: response.userVerified };
+  }
+
+  /**
+   * Tells the user why no picker appeared, naming the site and account.
+   *
+   * A system notification is used rather than a toast because the popup is normally closed
+   * during a passkey ceremony — the FIDO2 popout only opens when interaction is needed, which
+   * by definition it is not here.
+   */
+  private async notifyPasskeyAutoAllowed(cipherId: string): Promise<void> {
+    try {
+      const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
+      const cipher = await this.cipherService.get(cipherId, userId);
+      const passkey = cipher?.login?.fido2Credentials?.[0];
+
+      // `rpId` and `userName` are encrypted strings on the domain model; coerce for display.
+      const rpId = String(passkey?.rpId ?? this.tab?.url ?? "");
+      const userName = passkey?.userName != null ? String(passkey.userName) : null;
+
+      if (!this.passkeyAutoAllowService.shouldNotify(rpId)) {
+        return;
+      }
+
+      await this.systemNotificationService.create({
+        title: this.i18nService.t("passkeyAutoAllowHeader"),
+        body: userName
+          ? this.i18nService.t("passkeyAutoAllowNotice", rpId, userName)
+          : this.i18nService.t("passkeyAutoAllowNoticeNoUser", rpId),
+        buttons: [],
+      });
+    } catch {
+      // Never block an authentication because the notice could not be shown.
+    }
   }
 
   async confirmNewCredential({

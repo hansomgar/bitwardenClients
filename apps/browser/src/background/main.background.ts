@@ -268,6 +268,10 @@ import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/res
 import { SearchService } from "@bitwarden/common/vault/services/search.service";
 import { TotpService } from "@bitwarden/common/vault/services/totp.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/services/vault-settings/vault-settings.service";
+import {
+  PasskeyAutoAllowService,
+  PasskeyAutoAllowServiceAbstraction,
+} from "@bitwarden/common/auth/passkey-auto-allow";
 import { DefaultTaskService, TaskService } from "@bitwarden/common/vault/tasks";
 import {
   createCredentialGeneratorService,
@@ -516,6 +520,7 @@ export default class MainBackground {
   individualVaultExportService: IndividualVaultExportServiceAbstraction;
   organizationVaultExportService: OrganizationVaultExportServiceAbstraction;
   vaultSettingsService: VaultSettingsServiceAbstraction;
+  passkeyAutoAllowService: PasskeyAutoAllowServiceAbstraction;
   pendingAuthRequestStateService: PendingAuthRequestsStateService;
   biometricStateService: BiometricStateService;
   biometricsService: BiometricsService;
@@ -1185,6 +1190,8 @@ export default class MainBackground {
       this.restrictedItemTypesService,
     );
 
+    this.passkeyAutoAllowService = new PasskeyAutoAllowService(this.stateProvider);
+
     this.containerService = new ContainerService(this.keyService, this.encryptService);
 
     this.sendStateProvider = new SendStateProvider(this.stateProvider);
@@ -1427,7 +1434,14 @@ export default class MainBackground {
       this.billingAccountProfileStateService,
     );
 
-    this.fido2UserInterfaceService = new BrowserFido2UserInterfaceService(this.authService);
+    this.fido2UserInterfaceService = new BrowserFido2UserInterfaceService(
+      this.authService,
+      this.passkeyAutoAllowService,
+      this.cipherService,
+      this.systemNotificationService,
+      this.i18nService,
+      this.accountService,
+    );
     this.fido2AuthenticatorService = new Fido2AuthenticatorService(
       this.cipherService,
       this.fido2UserInterfaceService,

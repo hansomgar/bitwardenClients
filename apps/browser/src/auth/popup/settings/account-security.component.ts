@@ -28,6 +28,12 @@ import { getFirstPolicy } from "@bitwarden/common/admin-console/services/policy/
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import {
+  PasskeyAutoAllowDuration,
+  PasskeyAutoAllowServiceAbstraction,
+  PASSKEY_AUTO_ALLOW_LABEL_KEYS,
+  PASSKEY_AUTO_ALLOW_OPTIONS,
+} from "@bitwarden/common/auth/passkey-auto-allow";
 import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
@@ -131,7 +137,41 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
     enablePhishingDetection: true,
     allowSharingUnlockState: true,
     uiLockTimeout: [UiLockTimeoutStringType.Never as UiLockTimeout],
+    passkeyAutoAllowDuration: [PasskeyAutoAllowDuration.Never as PasskeyAutoAllowDuration],
   });
+
+  protected readonly passkeyAutoAllowOptions: { label: string; value: PasskeyAutoAllowDuration }[] =
+    PASSKEY_AUTO_ALLOW_OPTIONS.map((value) => ({
+      label: this.i18nService.t(PASSKEY_AUTO_ALLOW_LABEL_KEYS[value]),
+      value,
+    }));
+
+  /**
+   * Human readable remaining time for the active passkey auto-allow window, or `null` when
+   * the feature is off or the window has expired.
+   *
+   * Ticks once a minute so the countdown stays truthful without a per-second timer; the
+   * underlying deadline is an absolute timestamp, so no state has to be written to advance it.
+   */
+  protected readonly passkeyAutoAllowRemaining$: Observable<string | null> = timer(
+    0,
+    60_000,
+  ).pipe(
+    switchMap(() => this.passkeyAutoAllowService.expiresAt$),
+    map((expiresAt) => {
+      if (expiresAt == null) {
+        return null;
+      }
+      const remainingMs = expiresAt - Date.now();
+      if (remainingMs <= 0) {
+        return this.i18nService.t("passkeyAutoAllowExpired");
+      }
+      const minutes = Math.ceil(remainingMs / 60_000);
+      return minutes <= 1
+        ? this.i18nService.t("passkeyAutoAllowLessThanMinute")
+        : this.i18nService.t("passkeyAutoAllowRemaining", minutes.toString());
+    }),
+  );
 
   protected uiLockTimeoutOptions: { label: string; value: UiLockTimeout }[] = [
     { label: this.i18nService.t("onPopupOpen"), value: UiLockTimeoutStringType.OnPopupOpen },
@@ -191,6 +231,7 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
     private phishingDetectionSettingsService: PhishingDetectionSettingsServiceAbstraction,
     private sharedUnlockSettingsService: SharedUnlockSettingsService,
     private uiLockService: UiLockServiceAbstraction,
+    private passkeyAutoAllowService: PasskeyAutoAllowServiceAbstraction,
   ) {
     this.multiClientPasswordManagement$ = this.configService.getFeatureFlag$(
       FeatureFlag.PM32413_MultiClientPasswordManagement,
@@ -245,9 +286,20 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
         this.sharedUnlockSettingsService.allowSharingUnlockState$(activeAccount.id),
       ),
       uiLockTimeout: await firstValueFrom(this.uiLockService.getUiLockTimeout$(activeAccount.id)),
+      passkeyAutoAllowDuration: await firstValueFrom(this.passkeyAutoAllowService.duration$),
     };
     this.form.patchValue(initialValues, { emitEvent: false });
     this.loading.set(false);
+
+    // Changing the dropdown starts a fresh window from the current moment, which is what the
+    // user expects from a temporary "allow for the next hour" switch.
+    this.form.controls.passkeyAutoAllowDuration.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((duration) => {
+        void this.passkeyAutoAllowService.setDuration(
+          duration ?? PasskeyAutoAllowDuration.Never,
+        );
+      });
 
     timer(0, this.BIOMETRICS_POLLING_INTERVAL)
       .pipe(

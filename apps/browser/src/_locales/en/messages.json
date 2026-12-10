@@ -6810,5 +6810,59 @@
   },
   "autofillSortByConfiguredTooltip": {
     "message": "Click to sort by the \"Vault list sort order\" setting"
+  },
+  "passkeyAutoAllowHeader": {
+    "message": "Passkey auto-allow"
+  },
+  "passkeyAutoAllowDuration": {
+    "message": "Auto-allow duration"
+  },
+  "passkeyAutoAllowNever": {
+    "message": "Never (confirm manually)"
+  },
+  "passkeyAutoAllowTenMinutes": {
+    "message": "10 minutes"
+  },
+  "passkeyAutoAllowThirtyMinutes": {
+    "message": "30 minutes"
+  },
+  "passkeyAutoAllowOneHour": {
+    "message": "1 hour"
+  },
+  "passkeyAutoAllowTwoHours": {
+    "message": "2 hours"
+  },
+  "passkeyAutoAllowFourHours": {
+    "message": "4 hours"
+  },
+  "passkeyAutoAllowEightHours": {
+    "message": "8 hours"
+  },
+  "passkeyAutoAllowTwelveHours": {
+    "message": "12 hours"
+  },
+  "passkeyAutoAllowTwentyFourHours": {
+    "message": "24 hours"
+  },
+  "passkeyAutoAllowPermanent": {
+    "message": "Permanently"
+  },
+  "passkeyAutoAllowRemaining": {
+    "message": "{0} minutes remaining"
+  },
+  "passkeyAutoAllowLessThanMinute": {
+    "message": "Less than a minute remaining"
+  },
+  "passkeyAutoAllowExpired": {
+    "message": "Expired — confirmation required"
+  },
+  "passkeyAutoAllowDesc": {
+    "message": "Sites with a saved passkey will not prompt for confirmation during this window. Auto-allow applies only when exactly one passkey matches the site; with several accounts you still choose which one to use."
+  },
+  "passkeyAutoAllowNotice": {
+    "message": "Auto-allowed PassKey for {0} ({1})"
+  },
+  "passkeyAutoAllowNoticeNoUser": {
+    "message": "Auto-allowed PassKey for {0}"
   }
 }
