@@ -2483,7 +2483,16 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private async openInlineMenuOnEmptyField(sender: chrome.runtime.MessageSender) {
     if ((await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.OnFieldFocus) {
       await this.updateInlineMenuPosition(sender, AutofillOverlayElement.Button);
-      await this.updateInlineMenuPosition(sender, AutofillOverlayElement.List);
+
+      // With nothing to list, opening it would only show the "no items to show" card.
+      if (this.currentInlineMenuCiphersCount > 0) {
+        await this.updateInlineMenuPosition(sender, AutofillOverlayElement.List);
+      } else {
+        this.closeInlineMenu(sender, {
+          forceCloseInlineMenu: true,
+          overlayElement: AutofillOverlayElement.List,
+        });
+      }
 
       return;
     }
@@ -2573,6 +2582,15 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     if (port.sender) {
+      // Do not open an empty list that would only show "no items to show".
+      if (this.currentInlineMenuCiphersCount <= 0) {
+        this.closeInlineMenu(port.sender, {
+          forceCloseInlineMenu: true,
+          overlayElement: AutofillOverlayElement.List,
+        });
+        return;
+      }
+
       await this.openInlineMenu(port.sender, true);
     }
   }

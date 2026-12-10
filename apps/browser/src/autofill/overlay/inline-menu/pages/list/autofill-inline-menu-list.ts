@@ -564,10 +564,21 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.unnarrowedCiphers = filtered;
     }
 
+    // With nothing to show, hide the list rather than render the "no items to show" card.
+    // Hiding keeps the iframe and its port alive, so a later matching update can reveal the
+    // list again without rebuilding it.
+    if (!filtered.length) {
+      this.setListHiddenForNoMatches(true);
+      this.resetInlineMenuContainer();
+      return;
+    }
+
+    this.setListHiddenForNoMatches(false);
+
     // Narrowing while the user types reuses the rows already on screen. Rebuilding them would
     // re-create every icon and reset the scroll position on each keystroke, which reads as
     // flicker rather than filtering.
-    if (isNarrowingUpdate && this.ciphersList?.isConnected && filtered.length) {
+    if (isNarrowingUpdate && this.ciphersList?.isConnected) {
       this.ciphers = filtered;
       this.showInlineMenuAccountCreation = false;
       this.narrowExistingListItems(filtered);
@@ -578,11 +589,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.currentCipherIndex = 0;
     this.showInlineMenuAccountCreation = showInlineMenuAccountCreation;
     this.resetInlineMenuContainer();
-
-    if (!this.ciphers?.length) {
-      this.buildNoResultsInlineMenuList();
-      return;
-    }
 
     this.ciphersList = globalThis.document.createElement("ul");
     this.ciphersList.classList.add("inline-menu-list-actions");
@@ -729,20 +735,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         "inline-menu-list-container--with-new-item-button",
       );
     }
-  }
-
-  /**
-   * Inline menu view that is presented when no ciphers are found for a given page.
-   * Facilitates the ability to add a new vault item from the inline menu.
-   */
-  private buildNoResultsInlineMenuList() {
-    const noItemsMessage = globalThis.document.createElement("div");
-    noItemsMessage.classList.add("no-items", "inline-menu-list-message");
-    noItemsMessage.textContent = this.getTranslation("noItemsToShow");
-
-    const newItemButton = this.buildNewItemButton();
-
-    this.inlineMenuListContainer.append(noItemsMessage, newItemButton);
   }
 
   /**

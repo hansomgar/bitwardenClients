@@ -921,6 +921,7 @@ describe("OverlayBackground", () => {
   describe("updating the overlay ciphers", () => {
     const url = "https://jest-testing-website.com";
     const tab = createChromeTabMock({ url });
+
     const loginCipher1 = mock<CipherView>({
       id: "id-1",
       localData: { lastUsedDate: 222 },
@@ -2495,6 +2496,7 @@ describe("OverlayBackground", () => {
         });
 
         it("updates the position of the both button and list elements if the user has the inline menu set to show on field focus", async () => {
+          overlayBackground["currentInlineMenuCiphersCount"] = 1;
           inlineMenuVisibilityMock$.next(AutofillOverlayVisibility.OnFieldFocus);
 
           sendMockExtensionMessage({ command: "openAutofillInlineMenu" }, sender);
@@ -2516,6 +2518,7 @@ describe("OverlayBackground", () => {
             },
             topFrameSendOptions,
           );
+          overlayBackground["currentInlineMenuCiphersCount"] = 0;
         });
 
         it("closes the list if the user has the inline menu set to show on button click and the list is open", async () => {
@@ -3254,6 +3257,7 @@ describe("OverlayBackground", () => {
       });
 
       it("opens the inline menu if the user auth status is unlocked", async () => {
+        overlayBackground["currentInlineMenuCiphersCount"] = 1;
         getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(sender.tab);
         sendMockExtensionMessage(
           {
@@ -3275,6 +3279,35 @@ describe("OverlayBackground", () => {
           sender.tab,
           {
             command: "appendAutofillInlineMenuToDom",
+            overlayElement: AutofillOverlayElement.List,
+          },
+          { frameId: 0 },
+        );
+        overlayBackground["currentInlineMenuCiphersCount"] = 0;
+      });
+
+      it("does not open an empty list when there are no ciphers", async () => {
+        overlayBackground["currentInlineMenuCiphersCount"] = 0;
+        tabsSendMessageSpy.mockClear();
+
+        sendPortMessage(buttonMessageConnectorSpy, {
+          command: "autofillInlineMenuButtonClicked",
+          portKey,
+        });
+        await flushPromises();
+
+        expect(tabsSendMessageSpy).not.toHaveBeenCalledWith(
+          sender.tab,
+          {
+            command: "appendAutofillInlineMenuToDom",
+            overlayElement: AutofillOverlayElement.List,
+          },
+          { frameId: 0 },
+        );
+        expect(tabsSendMessageSpy).toHaveBeenCalledWith(
+          sender.tab,
+          {
+            command: "closeAutofillInlineMenu",
             overlayElement: AutofillOverlayElement.List,
           },
           { frameId: 0 },
@@ -3519,6 +3552,31 @@ describe("OverlayBackground", () => {
         expect(buttonPortSpy.postMessage).toHaveBeenCalledWith({
           command: "updateAutofillInlineMenuColorScheme",
         });
+      });
+    });
+  });
+
+  describe("openInlineMenuOnEmptyField", () => {
+    it("shows only the button and closes the list when there are no ciphers", async () => {
+      const sender = mock<chrome.runtime.MessageSender>({
+        tab: createChromeTabMock({ id: 1, url: "https://example.com" }),
+      });
+      overlayBackground["currentInlineMenuCiphersCount"] = 0;
+      jest
+        .spyOn(overlayBackground as any, "getInlineMenuVisibility")
+        .mockResolvedValue(AutofillOverlayVisibility.OnFieldFocus);
+      const updateSpy = jest
+        .spyOn(overlayBackground as any, "updateInlineMenuPosition")
+        .mockResolvedValue(undefined);
+      const closeSpy = jest.spyOn(overlayBackground as any, "closeInlineMenu").mockImplementation();
+
+      await overlayBackground["openInlineMenuOnEmptyField"](sender);
+
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+      expect(updateSpy).toHaveBeenCalledWith(sender, AutofillOverlayElement.Button);
+      expect(closeSpy).toHaveBeenCalledWith(sender, {
+        forceCloseInlineMenu: true,
+        overlayElement: AutofillOverlayElement.List,
       });
     });
   });

@@ -172,6 +172,23 @@ describe("AutofillInlineMenuList", () => {
       expect(parentSpy).not.toHaveBeenCalled();
     });
 
+    it("hides the list instead of rendering the no-results card when there is nothing to show", () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["updateListItems"]({ ciphers: [] });
+
+      expect(parentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "toggleAutofillInlineMenuHidden",
+          isInlineMenuHidden: true,
+          overlayElement: AutofillOverlayElement.List,
+        }),
+        expect.anything(),
+      );
+      expect(autofillInlineMenuList["inlineMenuListContainer"].querySelector(".no-items")).toBeNull();
+    });
+
     it("reuses the rendered rows across successive keystrokes", async () => {
       const firstRow = autofillInlineMenuList["ciphersList"].querySelector(
         'li[data-cipher-key="1"]',
@@ -317,64 +334,21 @@ describe("AutofillInlineMenuList", () => {
         );
       });
 
-      it("creates the views for the no results inline menu that should be filled by a login cipher", () => {
-        expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
-      });
-
-      it("creates the views for the no results inline menu that should be filled by a card cipher", () => {
-        postWindowMessage(
-          createInitAutofillInlineMenuListMessageMock({
-            authStatus: AuthenticationStatus.Unlocked,
-            ciphers: [],
-            inlineMenuFillType: CipherType.Card,
-            portKey,
-          }),
-        );
-
-        expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
-      });
-
-      it("creates the views for the no results inline menu that should be filled by an identity cipher", () => {
-        postWindowMessage(
-          createInitAutofillInlineMenuListMessageMock({
-            authStatus: AuthenticationStatus.Unlocked,
-            ciphers: [],
-            inlineMenuFillType: CipherType.Identity,
-            portKey,
-          }),
-        );
-
-        expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
-      });
-
-      it("creates the views for the no results inline menu that does not have a fill by cipher type", () => {
-        postWindowMessage(
-          createInitAutofillInlineMenuListMessageMock({
-            authStatus: AuthenticationStatus.Unlocked,
-            ciphers: [],
-            inlineMenuFillType: undefined,
-            portKey,
-          }),
-        );
-
-        expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
-      });
-
-      it("allows the user to add a vault item", () => {
-        const addVaultItemButton =
-          autofillInlineMenuList["inlineMenuListContainer"].querySelector("#new-item-button");
-
-        addVaultItemButton.dispatchEvent(new Event("click"));
-
+      it("hides the list instead of rendering the no results view", () => {
         expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
-          {
-            command: "addNewVaultItem",
-            portKey,
-            addNewCipherType: CipherType.Login,
-            token: "test-token",
-          },
+          expect.objectContaining({
+            command: "toggleAutofillInlineMenuHidden",
+            isInlineMenuHidden: true,
+            overlayElement: AutofillOverlayElement.List,
+          }),
           expectedOrigin,
         );
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector("#new-item-button"),
+        ).toBeNull();
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(".no-items"),
+        ).toBeNull();
       });
     });
 
@@ -1424,16 +1398,17 @@ describe("AutofillInlineMenuList", () => {
         expect((unlockButton as HTMLElement).focus).toHaveBeenCalled();
       });
 
-      it("focuses the new item button element if the cipher list is empty", async () => {
+      it("does not focus a new item button when the cipher list is empty", async () => {
         postWindowMessage(createInitAutofillInlineMenuListMessageMock({ ciphers: [] }));
         await flushPromises();
-        const newItemButton =
-          autofillInlineMenuList["inlineMenuListContainer"].querySelector("#new-item-button");
-        jest.spyOn(newItemButton as HTMLElement, "focus");
+        const focusSpy = jest.spyOn(HTMLElement.prototype, "focus");
 
         postWindowMessage({ command: "focusAutofillInlineMenuList", token: "test-token" });
 
-        expect((newItemButton as HTMLElement).focus).toHaveBeenCalled();
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector("#new-item-button"),
+        ).toBeNull();
+        expect(focusSpy).not.toHaveBeenCalled();
       });
 
       it("focuses the first cipher button element if the cipher list is populated", () => {
