@@ -363,25 +363,25 @@ describe("VaultPopupItemsService", () => {
       });
     });
 
-    it("uses the official most-recently-used order by default even when a sort order is configured", (done) => {
+    it("uses the configured sort order by default, with no toggle needed", (done) => {
       vaultListSortOrder$.next(VaultListSortOrder.NameAsc);
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
       cipherServiceMock.getSortingFunctionForOrder.mockClear();
 
       service.autoFillCiphers$.subscribe(() => {
-        // The filtered list still honors the setting, but the autofill section must not:
-        // with the toggle off it always sorts by most-recently-used.
+        // The autofill section follows the configured order out of the box; the chip exists to
+        // let users take a temporary look at the official most-recently-used ordering instead.
         const autofillSortOrders = cipherServiceMock.getSortingFunctionForOrder.mock.calls.map(
           ([order]) => order,
         );
-        expect(autofillSortOrders).toContain(VaultListSortOrder.LastUsed);
+        expect(autofillSortOrders).toContain(VaultListSortOrder.NameAsc);
         done();
       });
     });
 
-    it("sorts by account when the toggle is used while the setting is the default", (done) => {
+    it("sorts by username when the toggle is used while the setting is the default", (done) => {
       // The setting is the default, so "follow the setting" would be indistinguishable from
-      // "most recent". The chip therefore offers account ordering instead — without this the
+      // "most recent". The chip therefore offers username ordering instead — without this the
       // toggle looks like a no-op for every user who never changed the setting.
       vaultListSortOrder$.next(VaultListSortOrder.LastUsed);
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
@@ -399,7 +399,7 @@ describe("VaultPopupItemsService", () => {
       });
     });
 
-    it("exposes the account-ordering state so the chip can relabel itself", (done) => {
+    it("exposes the username-ordering state so the chip can relabel itself", (done) => {
       vaultListSortOrder$.next(VaultListSortOrder.LastUsed);
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
 
@@ -420,7 +420,25 @@ describe("VaultPopupItemsService", () => {
       });
     });
 
-    it("follows the setting instead of account order when the setting is meaningful", (done) => {
+    it("applies the configured order by default, without needing a toggle", (done) => {
+      // Previously the section defaulted to most-recently-used and only followed the setting
+      // after a click; now the configured order is the default state.
+      vaultListSortOrder$.next(VaultListSortOrder.NameAsc);
+      cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
+      cipherServiceMock.getSortingFunctionForOrder.mockClear();
+
+      service.autoFillCiphers$.subscribe(() => {
+        const usedOrders = cipherServiceMock.getSortingFunctionForOrder.mock.calls.map(
+          ([order]) => order,
+        );
+
+        expect(usedOrders).toContain(VaultListSortOrder.NameAsc);
+        expect(usedOrders).not.toContain(VaultListSortOrder.LastUsed);
+        done();
+      });
+    });
+
+    it("falls back to most-recently-used when the toggle is used while the setting is meaningful", (done) => {
       vaultListSortOrder$.next(VaultListSortOrder.NameAsc);
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
       cipherServiceMock.getSortingFunctionForOrder.mockClear();
@@ -432,15 +450,27 @@ describe("VaultPopupItemsService", () => {
           ([order]) => order,
         );
 
-        expect(usedOrders).toContain(VaultListSortOrder.NameAsc);
+        expect(usedOrders).toContain(VaultListSortOrder.LastUsed);
         expect(usedOrders).not.toContain(VaultListSortOrder.UsernameAsc);
         done();
       });
     });
 
-    it("actually re-sorts the autofill list when the toggle is turned on", (done) => {
-      // The headline behaviour: clicking the chip must change the rendered order, not just
-      // the chip label.
+    it("toggles back from most-recently-used to the configured order", (done) => {
+      vaultListSortOrder$.next(VaultListSortOrder.NameAsc);
+
+      service.toggleAutofillSortOrder();
+      expect(service["_autofillTemporarilyLastUsed$"].getValue()).toBe(true);
+
+      service.toggleAutofillSortOrder();
+      expect(service["_autofillTemporarilyLastUsed$"].getValue()).toBe(false);
+      done();
+    });
+
+    it("actually re-sorts the autofill list when the toggle is used", (done) => {
+      // The headline behaviour: clicking the chip must change the comparator the service
+      // applies, not just the chip label. Asserting on the requested sort order keeps this
+      // independent of the mocked comparator implementations.
       vaultListSortOrder$.next(VaultListSortOrder.NameAsc);
 
       const scrambled = [
@@ -449,26 +479,32 @@ describe("VaultPopupItemsService", () => {
         { id: "2", type: CipherType.Login, name: "Login mike" },
       ] as unknown as PopupCipherViewLike[];
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(scrambled);
+      cipherServiceMock.getSortingFunctionForOrder.mockClear();
 
-      // "Most recently used" keeps the incoming order so the two modes are distinguishable.
-      cipherServiceMock.sortCiphersByLastUsedThenName.mockImplementation(() => 0);
-
-      const seen: string[][] = [];
-      service.autoFillCiphers$.subscribe((ciphers) => {
-        seen.push(ciphers.map((c) => c.name));
-
-        if (seen.length === 1) {
-          service.toggleAutofillSortOrder();
-          return;
+      const orders: VaultListSortOrder[] = [];
+      service.autoFillCiphers$.subscribe(() => {
+        const calls = cipherServiceMock.getSortingFunctionForOrder.mock.calls;
+        const latest = calls.length ? calls[calls.length - 1][0] : null;
+        if (latest != null && orders[orders.length - 1] !== latest) {
+          orders.push(latest);
         }
-
-        expect(seen[0]).toEqual(["Login zulu", "Login alpha", "Login mike"]);
-        expect(seen[1]).toEqual(["Login alpha", "Login mike", "Login zulu"]);
-        done();
       });
+
+      setTimeout(() => {
+        // Configured order is applied first, with no click required.
+        expect(orders[0]).toBe(VaultListSortOrder.NameAsc);
+
+        service.toggleAutofillSortOrder();
+
+        setTimeout(() => {
+          // After the click the service asks for the official most-recently-used ordering.
+          expect(orders).toContain(VaultListSortOrder.LastUsed);
+          done();
+        }, 25);
+      }, 25);
     });
 
-    it("keeps the toggle state when the configured order goes back to most-recently-used", (done) => {
+    it("keeps the temporary override while the user is in the popup", (done) => {
       vaultListSortOrder$.next(VaultListSortOrder.NameDesc);
       service.toggleAutofillSortOrder();
       cipherServiceMock.filterCiphersForUrl.mockResolvedValue(Object.values(allCiphers));
@@ -484,7 +520,7 @@ describe("VaultPopupItemsService", () => {
           return;
         }
 
-        expect(service["_autofillFollowsVaultSortOrder$"].getValue()).toBe(true);
+        expect(service["_autofillTemporarilyLastUsed$"].getValue()).toBe(true);
         done();
       });
     });

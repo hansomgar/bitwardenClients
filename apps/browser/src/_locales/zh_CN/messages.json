@@ -731,7 +731,7 @@
   "uiLockNow": {
     "message": "立即上锁"
   },
-    "uiIsLocked": {
+  "uiIsLocked": {
     "message": "界面已上锁"
   },
   "uiLockEnterPinOrPassword": {
@@ -6758,7 +6758,7 @@
     "message": "密码库列表排序"
   },
   "autofillListSortOrder": {
-    "message": "填充帐号列表排序"
+    "message": "填充用户名列表排序"
   },
   "sortByLastUsed": {
     "message": "最近使用优先"
@@ -6770,30 +6770,36 @@
     "message": "名称 Z → A"
   },
   "sortByUsernameAsc": {
-    "message": "帐号 A → Z"
+    "message": "用户名 A → Z"
   },
   "sortByUsernameDesc": {
-    "message": "帐号 Z → A"
-  },
-  "autofillSortBySetting": {
-    "message": "按设置"
+    "message": "用户名 Z → A"
   },
   "autofillSortByLastUsed": {
     "message": "按最近"
   },
-  "autofillSortByUsername": {
-    "message": "按帐号"
-  },
-  "autofillSortBySettingTooltip": {
-    "message": "当前按最近使用排序。点击改为按「密码库列表排序」设置排序"
-  },
   "autofillSortByLastUsedTooltip": {
-    "message": "当前按设置排序。点击改为按最近使用排序（Bitwarden 默认行为）"
-  },
-  "autofillSortByUsernameTooltip": {
-    "message": "当前按最近使用排序。点击改为按帐号 A → Z 排序"
+    "message": "点击改为按最近使用排序（Bitwarden 默认行为）"
   },
   "sendNameOptionalHint": {
     "message": "留空将自动使用时间 + 长度/大小命名"
+  },
+  "autofillSortByNameAsc": {
+    "message": "按名称A"
+  },
+  "autofillSortByNameDesc": {
+    "message": "按名称Z"
+  },
+  "autofillSortByUsernameAsc": {
+    "message": "按用户名A"
+  },
+  "autofillSortByUsernameDesc": {
+    "message": "按用户名Z"
+  },
+  "autofillSortByUsernameAscTooltip": {
+    "message": "点击改为按用户名 A → Z 排序"
+  },
+  "autofillSortByConfiguredTooltip": {
+    "message": "点击改为按「密码库列表排序」设置排序"
   }
 }

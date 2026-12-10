@@ -6541,7 +6541,7 @@
   "transferItemsToOrganizationAction": {
     "message": "Click accept to transfer ownership of your items."
   },
-   "openTransferItemsHelpArticle": {
+  "openTransferItemsHelpArticle": {
     "message": "Open help article on transferring items"
   },
   "acceptTransfer": {
@@ -6784,25 +6784,31 @@
   "sortByUsernameDesc": {
     "message": "Account (Z to A)"
   },
-  "autofillSortBySetting": {
-    "message": "By setting"
-  },
   "autofillSortByLastUsed": {
-    "message": "By recent"
-  },
-  "autofillSortByUsername": {
-    "message": "By account"
-  },
-  "autofillSortBySettingTooltip": {
-    "message": "Currently sorted by most recent. Click to use the vault list sort order instead"
+    "message": "Recent"
   },
   "autofillSortByLastUsedTooltip": {
-    "message": "Currently using the vault list sort order. Click to sort by most recent (Bitwarden default)"
-  },
-  "autofillSortByUsernameTooltip": {
-    "message": "Currently sorted by most recent. Click to sort by account (A to Z)"
+    "message": "Click to sort by most recent (Bitwarden default)"
   },
   "sendNameOptionalHint": {
     "message": "Leave blank to name it by timestamp plus length/size"
+  },
+  "autofillSortByNameAsc": {
+    "message": "Name A"
+  },
+  "autofillSortByNameDesc": {
+    "message": "Name Z"
+  },
+  "autofillSortByUsernameAsc": {
+    "message": "User A"
+  },
+  "autofillSortByUsernameDesc": {
+    "message": "User Z"
+  },
+  "autofillSortByUsernameAscTooltip": {
+    "message": "Click to sort by username (A to Z)"
+  },
+  "autofillSortByConfiguredTooltip": {
+    "message": "Click to sort by the \"Vault list sort order\" setting"
   }
 }

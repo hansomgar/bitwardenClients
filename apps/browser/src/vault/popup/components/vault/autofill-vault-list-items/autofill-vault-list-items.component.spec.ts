@@ -12,6 +12,7 @@ import { GlobalStateProvider } from "@bitwarden/common/platform/state";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import { VaultListSortOrder } from "@bitwarden/common/vault/enums/vault-list-sort-order.enum";
 import {
   ChipActionComponent,
   CompactModeService,
@@ -62,15 +63,19 @@ describe("AutofillVaultListItemsComponent", () => {
   const autofillAllowed$ = new BehaviorSubject<boolean>(true);
   const currentTabIsOnBlocklist$ = new BehaviorSubject<boolean>(false);
   const clickItemsToAutofillVaultView$ = new BehaviorSubject<boolean>(true);
-  const autofillFollowsVaultSortOrder$ = new BehaviorSubject<boolean>(false);
+  const autofillTemporarilyLastUsed$ = new BehaviorSubject<boolean>(false);
   const autofillSortsByUsername$ = new BehaviorSubject<boolean>(false);
   const configuredSortIsLastUsed$ = new BehaviorSubject<boolean>(true);
+  const configuredSortOrder$ = new BehaviorSubject<VaultListSortOrder>(
+    VaultListSortOrder.LastUsed,
+  );
   const toggleAutofillSortOrder = jest.fn();
 
   beforeEach(async () => {
-    autofillFollowsVaultSortOrder$.next(false);
+    autofillTemporarilyLastUsed$.next(false);
     autofillSortsByUsername$.next(false);
     configuredSortIsLastUsed$.next(true);
+    configuredSortOrder$.next(VaultListSortOrder.LastUsed);
     toggleAutofillSortOrder.mockClear();
 
     // Mock getAnimations for all span elements before any components are created
@@ -113,9 +118,10 @@ describe("AutofillVaultListItemsComponent", () => {
           useValue: {
             autoFillCiphers$,
             hasFilterApplied$,
-            autofillFollowsVaultSortOrder$,
+            autofillTemporarilyLastUsed$,
             autofillSortsByUsername$,
             configuredSortIsLastUsed$,
+            configuredSortOrder$,
             toggleAutofillSortOrder,
           },
         },
@@ -187,20 +193,51 @@ describe("AutofillVaultListItemsComponent", () => {
       expect(sortToggleButton()).toBeDefined();
     });
 
-    it("offers switching to the configured order while most-recently-used is active", async () => {
-      // A meaningful sort order is configured, so the chip offers the setting.
+    it("labels the chip with the configured order, not a generic 'by setting'", async () => {
       configuredSortIsLastUsed$.next(false);
-      autofillFollowsVaultSortOrder$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.NameAsc);
+      autofillTemporarilyLastUsed$.next(false);
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByLastUsed");
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByNameAsc");
     });
 
-    it("offers account ordering while most-recently-used is active and the setting is the default", async () => {
-      // Following the setting would be a no-op here, so the chip offers account order.
+    it("labels the chip with the descending name order", async () => {
+      configuredSortIsLastUsed$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.NameDesc);
+      autofillTemporarilyLastUsed$.next(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByNameDesc");
+    });
+
+    it("labels the chip with the ascending username order", async () => {
+      configuredSortIsLastUsed$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.UsernameAsc);
+      autofillTemporarilyLastUsed$.next(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByUsernameAsc");
+    });
+
+    it("labels the chip with the descending username order", async () => {
+      configuredSortIsLastUsed$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.UsernameDesc);
+      autofillTemporarilyLastUsed$.next(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByUsernameDesc");
+    });
+
+    it("offers username ordering while the setting is the default and most-recently-used is active", async () => {
+      // Following the default setting would be a no-op, so the chip offers username order.
       configuredSortIsLastUsed$.next(true);
-      autofillFollowsVaultSortOrder$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.LastUsed);
+      autofillTemporarilyLastUsed$.next(false);
       autofillSortsByUsername$.next(false);
       fixture.detectChanges();
       await fixture.whenStable();
@@ -208,22 +245,23 @@ describe("AutofillVaultListItemsComponent", () => {
       expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByLastUsed");
     });
 
-    it("labels the chip by account once account ordering is active", async () => {
+    it("labels the chip by username once username ordering is active", async () => {
       configuredSortIsLastUsed$.next(true);
       autofillSortsByUsername$.next(true);
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByUsername");
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByUsernameAsc");
     });
 
-    it("offers switching back to most-recently-used while the configured order is active", async () => {
+    it("switches the label back to most-recently-used when the order is temporarily overridden", async () => {
       configuredSortIsLastUsed$.next(false);
-      autofillFollowsVaultSortOrder$.next(true);
+      configuredSortOrder$.next(VaultListSortOrder.NameAsc);
+      autofillTemporarilyLastUsed$.next(true);
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortBySetting");
+      expect(sortToggleButton()?.textContent?.trim()).toBe("autofillSortByLastUsed");
     });
 
     it("explains the current state through a tooltip", async () => {
@@ -232,27 +270,35 @@ describe("AutofillVaultListItemsComponent", () => {
           .query(By.directive(TooltipDirective))
           ?.injector.get(TooltipDirective).tooltipContent();
 
-      // Default setting, currently most-recently-used => next click sorts by account.
+      // Default setting, currently most-recently-used => next click sorts by username.
       configuredSortIsLastUsed$.next(true);
-      autofillFollowsVaultSortOrder$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.LastUsed);
+      autofillTemporarilyLastUsed$.next(false);
       autofillSortsByUsername$.next(false);
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(tooltipText()).toBe("autofillSortByUsernameTooltip");
+      expect(tooltipText()).toBe("autofillSortByUsernameAscTooltip");
 
-      // Account ordering active => next click goes back to most recent.
+      // Username ordering active => next click goes back to most recent.
       autofillSortsByUsername$.next(true);
       fixture.detectChanges();
       await fixture.whenStable();
       expect(tooltipText()).toBe("autofillSortByLastUsedTooltip");
 
-      // Meaningful setting configured, currently most-recently-used => next click follows it.
+      // Meaningful setting configured and currently applied => next click shows most recent.
       configuredSortIsLastUsed$.next(false);
+      configuredSortOrder$.next(VaultListSortOrder.NameAsc);
       autofillSortsByUsername$.next(false);
-      autofillFollowsVaultSortOrder$.next(false);
+      autofillTemporarilyLastUsed$.next(false);
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(tooltipText()).toBe("autofillSortBySettingTooltip");
+      expect(tooltipText()).toBe("autofillSortByLastUsedTooltip");
+
+      // Temporarily showing most recent => next click returns to the configured order.
+      autofillTemporarilyLastUsed$.next(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(tooltipText()).toBe("autofillSortByConfiguredTooltip");
     });
 
     it("delegates toggling to the items service", async () => {
