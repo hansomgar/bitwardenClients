@@ -135,6 +135,8 @@ export type CloseInlineMenuMessage = {
 export type ToggleInlineMenuHiddenMessage = {
   isInlineMenuHidden?: boolean;
   setTransparentInlineMenu?: boolean;
+  /** Restrict visibility changes to one element; omitted keeps the existing both-elements behavior. */
+  overlayElement?: string;
 };
 
 export type UpdateInlineMenuVisibilityMessage = {
@@ -184,7 +186,8 @@ export type OverlayPortMessage = {
   addNewCipherType?: CipherType;
   usePasskey?: boolean;
   height?: number;
-  forceCloseInlineMenu?: boolean;
+  isInlineMenuHidden?: boolean;
+  setTransparentInlineMenu?: boolean;
   overlayElement?: string;
   backgroundColorScheme?: "light" | "dark";
   viewsCipherData?: InlineMenuCipherData;
@@ -316,7 +319,7 @@ export type InlineMenuListPortMessageHandlers = {
   viewSelectedCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
   redirectAutofillInlineMenuFocusOut: ({ message, port }: PortOnMessageHandlerParams) => void;
   updateAutofillInlineMenuListHeight: ({ message, port }: PortOnMessageHandlerParams) => void;
-  closeAutofillInlineMenu: ({ message, port }: PortOnMessageHandlerParams) => void;
+  toggleAutofillInlineMenuHidden: ({ message, port }: PortOnMessageHandlerParams) => Promise<void>;
   refreshGeneratedPassword: () => Promise<void>;
   fillGeneratedPassword: ({ port }: PortConnectionParam) => Promise<void>;
   refreshOverlayCiphers: () => Promise<void>;

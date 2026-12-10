@@ -3564,31 +3564,50 @@ describe("OverlayBackground", () => {
       });
     });
 
-    describe("closeAutofillInlineMenu message handler", () => {
-      it("force-closes the list through the port while the username field is focused", async () => {
-        sendMockExtensionMessage({
-          command: "updateIsFieldCurrentlyFocused",
-          isFieldCurrentlyFocused: true,
-        });
-        await flushPromises();
-        tabsSendMessageSpy.mockClear();
+    describe("toggleAutofillInlineMenuHidden message handler", () => {
+      beforeEach(() => {
+        const focusedFieldData = createFocusedFieldDataMock({ tabId: sender.tab.id });
+        sendMockExtensionMessage({ command: "updateFocusedFieldData", focusedFieldData }, sender);
+      });
+
+      it("hides only the list without closing its port or touching the button", async () => {
+        (listPortSpy.postMessage as jest.Mock).mockClear();
+        (buttonPortSpy.postMessage as jest.Mock).mockClear();
 
         sendPortMessage(listMessageConnectorSpy, {
-          command: "closeAutofillInlineMenu",
+          command: "toggleAutofillInlineMenuHidden",
+          isInlineMenuHidden: true,
           overlayElement: AutofillOverlayElement.List,
-          forceCloseInlineMenu: true,
           portKey,
         });
         await flushPromises();
 
-        expect(tabsSendMessageSpy).toHaveBeenCalledWith(
-          sender.tab,
-          {
-            command: "closeAutofillInlineMenu",
-            overlayElement: AutofillOverlayElement.List,
-          },
-          { frameId: 0 },
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+          command: "toggleAutofillInlineMenuHidden",
+          styles: { display: "none" },
+        });
+        expect(buttonPortSpy.postMessage).not.toHaveBeenCalledWith(
+          expect.objectContaining({ command: "toggleAutofillInlineMenuHidden" }),
         );
+        expect(listPortSpy.disconnect).not.toHaveBeenCalled();
+      });
+
+      it("shows the list again on the same live port", async () => {
+        (listPortSpy.postMessage as jest.Mock).mockClear();
+
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "toggleAutofillInlineMenuHidden",
+          isInlineMenuHidden: false,
+          overlayElement: AutofillOverlayElement.List,
+          portKey,
+        });
+        await flushPromises();
+
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+          command: "toggleAutofillInlineMenuHidden",
+          styles: { display: "block" },
+        });
+        expect(overlayBackground["isInlineMenuListVisible"]).toBe(true);
       });
     });
 

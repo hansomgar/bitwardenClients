@@ -167,12 +167,12 @@ describe("AutofillInlineMenuContainer", () => {
       expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "*");
     });
 
-    it("forwards a forced list close from the inline menu iframe", () => {
+    it("forwards a list-only visibility change from the inline menu iframe", () => {
       const token = autofillInlineMenuContainer["token"];
       const message = {
-        command: "closeAutofillInlineMenu",
+        command: "toggleAutofillInlineMenuHidden",
+        isInlineMenuHidden: true,
         overlayElement: "autofill-inline-menu-list",
-        forceCloseInlineMenu: true,
         portKey,
         token,
       };

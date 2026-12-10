@@ -243,7 +243,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     redirectAutofillInlineMenuFocusOut: ({ message, port }) =>
       this.redirectInlineMenuFocusOut(message, port),
     updateAutofillInlineMenuListHeight: ({ message }) => this.updateInlineMenuListHeight(message),
-    closeAutofillInlineMenu: ({ message, port }) => this.closeInlineMenu(port.sender, message),
+    toggleAutofillInlineMenuHidden: ({ message, port }) =>
+      this.toggleInlineMenuHidden(message, port.sender),
     refreshGeneratedPassword: () => this.updateGeneratedPassword(true),
     fillGeneratedPassword: ({ port }) => this.fillGeneratedPassword(port),
     refreshOverlayCiphers: () => this.updateOverlayCiphers(false),
@@ -2403,7 +2404,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param sender - The sender of the extension message
    */
   private async toggleInlineMenuHidden(
-    { isInlineMenuHidden, setTransparentInlineMenu }: ToggleInlineMenuHiddenMessage,
+    { isInlineMenuHidden, setTransparentInlineMenu, overlayElement }: ToggleInlineMenuHiddenMessage,
     sender: chrome.runtime.MessageSender,
   ) {
     if (!this.senderTabHasFocusedField(sender)) {
@@ -2420,7 +2421,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     const portMessage = { command: "toggleAutofillInlineMenuHidden", styles };
-    if (this.inlineMenuButtonPort) {
+    const targetsButton = !overlayElement || overlayElement === AutofillOverlayElement.Button;
+    const targetsList = !overlayElement || overlayElement === AutofillOverlayElement.List;
+
+    if (targetsButton && this.inlineMenuButtonPort) {
       this.updateInlineMenuElementIsVisibleStatus(
         { overlayElement: AutofillOverlayElement.Button, isVisible: !isInlineMenuHidden },
         sender,
@@ -2428,7 +2432,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.postMessageToPort(this.inlineMenuButtonPort, portMessage);
     }
 
-    if (this.inlineMenuListPort) {
+    if (targetsList && this.inlineMenuListPort) {
       this.isInlineMenuListVisible = !isInlineMenuHidden;
       this.updateInlineMenuElementIsVisibleStatus(
         { overlayElement: AutofillOverlayElement.List, isVisible: !isInlineMenuHidden },

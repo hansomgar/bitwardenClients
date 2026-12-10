@@ -106,7 +106,7 @@ describe("AutofillInlineMenuList", () => {
       expect(keys()).toEqual(["1", "2", "3"]);
     });
 
-    it("force-closes only the list when nothing matches, even while the field is focused", async () => {
+    it("hides only the list when nothing matches, without destroying it", async () => {
       const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
       parentSpy.mockClear();
 
@@ -114,12 +114,62 @@ describe("AutofillInlineMenuList", () => {
 
       expect(parentSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          command: "closeAutofillInlineMenu",
+          command: "toggleAutofillInlineMenuHidden",
+          isInlineMenuHidden: true,
           overlayElement: AutofillOverlayElement.List,
-          forceCloseInlineMenu: true,
         }),
         expect.anything(),
       );
+      expect(parentSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({ command: "closeAutofillInlineMenu" }),
+        expect.anything(),
+      );
+      expect(autofillInlineMenuList["ciphersList"].isConnected).toBe(true);
+    });
+
+    it("shows the list again when deleting characters produces a match", async () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+
+      autofillInlineMenuList["narrowListByTypedValue"]("adh");
+      expect(keys()).toEqual(["1", "2", "3"]);
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["narrowListByTypedValue"]("a");
+
+      expect(keys()).toEqual(["1", "2", "3"]);
+      expect(parentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "toggleAutofillInlineMenuHidden",
+          isInlineMenuHidden: false,
+          overlayElement: AutofillOverlayElement.List,
+        }),
+        expect.anything(),
+      );
+    });
+
+    it("shows the full list when clearing after a no-match result", async () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+      autofillInlineMenuList["narrowListByTypedValue"]("adh");
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["narrowListByTypedValue"]("");
+
+      expect(keys()).toEqual(["1", "2", "3"]);
+      expect(parentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ isInlineMenuHidden: false }),
+        expect.anything(),
+      );
+    });
+
+    it("does not resend the hide message for repeated non-matching input", async () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+      autofillInlineMenuList["narrowListByTypedValue"]("adh");
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["narrowListByTypedValue"]("adhx");
+      autofillInlineMenuList["narrowListByTypedValue"]("adhxy");
+
+      expect(parentSpy).not.toHaveBeenCalled();
     });
 
     it("reuses the rendered rows across successive keystrokes", async () => {

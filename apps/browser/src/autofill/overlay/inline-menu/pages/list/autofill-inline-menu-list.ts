@@ -66,6 +66,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private lastPasskeysListItemHeight = 0;
   private ciphersListHeight = 0;
   private isPasskeyAuthInProgress = false;
+  /** Whether the list is hidden because the current input has no matches. */
+  private isHiddenForNoMatches = false;
   private authStatus: AuthenticationStatus = AuthenticationStatus.Locked;
   private isInitialized = false;
   private showCiphersPerPage = 6;
@@ -621,6 +623,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const query = (value ?? "").trim().toLowerCase();
 
     if (!query) {
+      this.setListHiddenForNoMatches(false);
       this.updateListItems({ ciphers: this.unnarrowedCiphers, isNarrowingUpdate: true });
       return;
     }
@@ -643,17 +646,31 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const matched = [...prefixMatches, ...substringMatches];
 
     if (!matched.length) {
-      // Force-close only the list: the user is still typing in the focused field, so the normal
-      // focus-preserving close would leave the previous matches on screen.
-      this.postMessageToParent({
-        command: "closeAutofillInlineMenu",
-        overlayElement: AutofillOverlayElement.List,
-        forceCloseInlineMenu: true,
-      });
+      // Hide instead of closing: the list iframe, its port and the full candidate set stay alive,
+      // so deleting back to a matching prefix can show it again immediately.
+      this.setListHiddenForNoMatches(true);
       return;
     }
 
+    this.setListHiddenForNoMatches(false);
     this.updateListItems({ ciphers: matched, isNarrowingUpdate: true });
+  }
+
+  /**
+   * Hides or reveals the list for a no-match filter without tearing down its DOM or port.
+   * Only the transition sends a message, so repeated non-matching keystrokes do no extra work.
+   */
+  private setListHiddenForNoMatches(hidden: boolean) {
+    if (this.isHiddenForNoMatches === hidden) {
+      return;
+    }
+
+    this.isHiddenForNoMatches = hidden;
+    this.postMessageToParent({
+      command: "toggleAutofillInlineMenuHidden",
+      isInlineMenuHidden: hidden,
+      overlayElement: AutofillOverlayElement.List,
+    });
   }
 
   /**
