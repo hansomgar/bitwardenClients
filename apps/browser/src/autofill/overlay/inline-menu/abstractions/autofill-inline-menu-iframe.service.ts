@@ -33,5 +33,10 @@ export type BackgroundPortMessageHandlers = {
 
 export interface AutofillInlineMenuIframeService {
   initMenuIframe(): void;
+  /**
+   * Sends a message straight into the iframe, bypassing the background. Used where the iframe
+   * already holds the data it needs and a round trip would only add latency.
+   */
+  postMessageToInlineMenuIframe(message: Record<string, unknown>): void;
   destroy(): void;
 }

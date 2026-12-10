@@ -48,6 +48,17 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
   }: {
     message: UpdateAutofillInlineMenuListCiphersMessage;
   }) => void;
+  /**
+   * Narrows the already-delivered list against the text typed into the username field.
+   *
+   * Sent straight from the content script to this iframe: the full list is already here, so
+   * involving the background would add a round trip to every keystroke for no extra information.
+   */
+  narrowAutofillInlineMenuList: ({
+    message,
+  }: {
+    message: NarrowAutofillInlineMenuListMessage;
+  }) => void;
   updateAutofillInlineMenuGeneratedPassword: ({
     message,
   }: {
@@ -59,4 +70,9 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
   }: {
     message: { availableHeight: number };
   }) => void;
+};
+
+export type NarrowAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & {
+  /** Current text of the username field; empty restores the full list. */
+  value: string;
 };

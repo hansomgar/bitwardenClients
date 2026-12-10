@@ -5,13 +5,13 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 
 import { ModifyLoginCipherFormData } from "../background/abstractions/overlay-notifications.background";
 import AutofillInit from "../content/autofill-init";
+import { AutofillFieldQualifier } from "../enums/autofill-field.enums";
 import {
   AutofillOverlayElement,
   InlineMenuFillTypes,
   MAX_SUB_FRAME_DEPTH,
   RedirectFocusDirection,
 } from "../enums/autofill-overlay.enum";
-import { AutofillFieldQualifier } from "../enums/autofill-field.enums";
 import AutofillField from "../models/autofill-field";
 import AutofillForm from "../models/autofill-form";
 import AutofillPageDetails from "../models/autofill-page-details";
@@ -500,6 +500,10 @@ describe("AutofillOverlayContentService", () => {
 
         it("narrows the inline menu instead of closing it when a username field has a value", async () => {
           (autofillFieldElement as HTMLInputElement).value = "test";
+          const narrowSpy = jest.fn();
+          autofillOverlayContentService["inlineMenuContentService"] = {
+            narrowInlineMenuList: narrowSpy,
+          } as any;
 
           await autofillOverlayContentService.setupOverlayListeners(
             autofillFieldElement,
@@ -509,9 +513,8 @@ describe("AutofillOverlayContentService", () => {
           autofillFieldElement.dispatchEvent(new Event("input"));
           await flushPromises();
 
-          expect(sendExtensionMessageSpy).toHaveBeenCalledWith("filterAutofillInlineMenuByInput", {
-            value: "test",
-          });
+          // Delivered straight to the list iframe, not through the background.
+          expect(narrowSpy).toHaveBeenCalledWith("test");
           expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
             "closeAutofillInlineMenu",
             expect.objectContaining({ overlayElement: AutofillOverlayElement.List }),
@@ -531,6 +534,10 @@ describe("AutofillOverlayContentService", () => {
             type: "password",
             fieldQualifier: AutofillFieldQualifier.password,
           });
+          const narrowSpy = jest.fn();
+          autofillOverlayContentService["inlineMenuContentService"] = {
+            narrowInlineMenuList: narrowSpy,
+          } as any;
 
           await autofillOverlayContentService.setupOverlayListeners(
             passwordElement,
@@ -544,10 +551,7 @@ describe("AutofillOverlayContentService", () => {
             overlayElement: AutofillOverlayElement.List,
             forceCloseInlineMenu: true,
           });
-          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
-            "filterAutofillInlineMenuByInput",
-            expect.anything(),
-          );
+          expect(narrowSpy).not.toHaveBeenCalled();
         });
 
         it("opens the inline menu if the field does not have a value", async () => {

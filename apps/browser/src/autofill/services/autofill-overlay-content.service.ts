@@ -836,7 +836,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     // `storeModifiedFormElement` has already qualified the field, so the qualifier is available.
     const fieldData = this.formFieldElements.get(formFieldElement);
     if (fieldData?.fieldQualifier === AutofillFieldQualifier.username) {
-      await this.sendExtensionMessage("filterAutofillInlineMenuByInput", { value });
+      // Straight to the list iframe: it already holds the full list, so routing through the
+      // background would add a round trip to every keystroke.
+      this.inlineMenuContentService?.narrowInlineMenuList(value);
       return;
     }
 

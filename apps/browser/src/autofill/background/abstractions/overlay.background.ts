@@ -159,8 +159,6 @@ export type OverlayBackgroundExtensionMessage = {
   data?: LockedVaultPendingNotificationsData;
   iframeSrc?: string;
   iframeTargetedFields?: { selector: string; fieldType: string }[];
-  /** Text typed into the focused username field, used to narrow the inline menu. */
-  value?: string;
 } & OverlayAddNewItemMessage &
   CloseInlineMenuMessage &
   ToggleInlineMenuHiddenMessage &
@@ -256,14 +254,6 @@ export type OverlayBackgroundExtensionMessageHandlers = {
   getInlineMenuCardsVisibility: () => void;
   getInlineMenuIdentitiesVisibility: () => void;
   closeAutofillInlineMenu: ({ message, sender }: BackgroundOnMessageHandlerParams) => void;
-  /**
-   * Narrows the inline menu to accounts whose username matches the text typed so far, closing it
-   * only when nothing matches.
-   */
-  filterAutofillInlineMenuByInput: ({
-    message,
-    sender,
-  }: BackgroundOnMessageHandlerParams) => void;
   checkAutofillInlineMenuFocused: ({ sender }: BackgroundSenderParam) => void;
   focusAutofillInlineMenuList: () => void;
   getAutofillInlineMenuPosition: () => InlineMenuPosition;

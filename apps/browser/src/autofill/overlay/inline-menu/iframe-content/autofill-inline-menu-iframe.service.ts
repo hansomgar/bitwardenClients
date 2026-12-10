@@ -275,6 +275,16 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   }
 
   /**
+   * Sends a message straight into this iframe, bypassing the background.
+   *
+   * Used for narrowing the list while typing: the iframe already holds the full list, so a
+   * background round trip would only add latency to every keystroke.
+   */
+  postMessageToInlineMenuIframe(message: Record<string, unknown>) {
+    this.postMessageToIFrame(message);
+  }
+
+  /**
    * Updates the position of the iframe element. Will also announce
    * to screen readers that the iframe is open.
    *

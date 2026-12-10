@@ -39,6 +39,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private resizeObserver: ResizeObserver;
   private eventHandlersMemo: { [key: string]: EventListener } = {};
   private ciphers: InlineMenuCipherData[] = [];
+
+  /**
+   * The unnarrowed list last delivered by the background. Typing filters against this, so the
+   * full set is never lost and clearing the field can restore it without another round trip.
+   */
+  private unnarrowedCiphers: InlineMenuCipherData[] = [];
   /** Non-null asserted. Set in buildInlineMenuList before any read. */
   private ciphersList!: HTMLUListElement;
   private cipherListScrollIsDebounced = false;
@@ -69,6 +75,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       initAutofillInlineMenuList: ({ message }) => this.initAutofillInlineMenuList(message),
       checkAutofillInlineMenuListFocused: () => this.checkInlineMenuListFocused(),
       updateAutofillInlineMenuListCiphers: ({ message }) => this.updateListItems(message),
+      narrowAutofillInlineMenuList: ({ message }) => this.narrowListByTypedValue(message.value),
       updateAutofillInlineMenuGeneratedPassword: ({ message }) =>
         this.handleUpdateAutofillInlineMenuGeneratedPassword(message),
       showSaveLoginInlineMenuList: () => this.handleShowSaveLoginInlineMenuList(),
@@ -550,6 +557,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     const filtered = this.getFilteredCiphersForTotpField(ciphers);
 
+    // A background-delivered update is the authoritative full set; a narrowing update is not.
+    if (!isNarrowingUpdate) {
+      this.unnarrowedCiphers = filtered;
+    }
+
     // Narrowing while the user types reuses the rows already on screen. Rebuilding them would
     // re-create every icon and reset the scroll position on each keystroke, which reads as
     // flicker rather than filtering.
@@ -590,6 +602,53 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.inlineMenuListContainer.appendChild(addNewLoginButtonContainer);
     this.inlineMenuListContainer.classList.add("inline-menu-list-container--with-new-item-button");
     this.newItemButtonElement.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
+  }
+
+  /**
+   * Filters the list against what the user has typed, entirely inside this iframe.
+   *
+   * The full list is already here, so a keystroke costs one array pass and a DOM reorder — no
+   * message to the background and back. That is what makes the list keep up with typing.
+   *
+   * Prefix matches rank above substring matches: typing the start of an address is the deliberate
+   * case, and a weaker substring hit should not push those down.
+   */
+  private narrowListByTypedValue(value: string) {
+    if (this.isPasskeyAuthInProgress || !this.unnarrowedCiphers.length) {
+      return;
+    }
+
+    const query = (value ?? "").trim().toLowerCase();
+
+    if (!query) {
+      this.updateListItems({ ciphers: this.unnarrowedCiphers, isNarrowingUpdate: true });
+      return;
+    }
+
+    const prefixMatches: InlineMenuCipherData[] = [];
+    const substringMatches: InlineMenuCipherData[] = [];
+
+    for (const cipher of this.unnarrowedCiphers) {
+      const usernames = [cipher.login?.username, cipher.login?.passkey?.userName]
+        .filter((name): name is string => !!name)
+        .map((name) => name.toLowerCase());
+
+      if (usernames.some((name) => name.startsWith(query))) {
+        prefixMatches.push(cipher);
+      } else if (usernames.some((name) => name.includes(query))) {
+        substringMatches.push(cipher);
+      }
+    }
+
+    const matched = [...prefixMatches, ...substringMatches];
+
+    if (!matched.length) {
+      // Nothing left to pick from, so the menu stops being useful.
+      this.postMessageToParent({ command: "closeAutofillInlineMenu" });
+      return;
+    }
+
+    this.updateListItems({ ciphers: matched, isNarrowingUpdate: true });
   }
 
   /**

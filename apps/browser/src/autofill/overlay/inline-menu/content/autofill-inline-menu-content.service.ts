@@ -177,6 +177,19 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
   }
 
   /**
+   * Narrows the open list against the text typed into the username field.
+   *
+   * Delivered straight to the list iframe rather than through the background: the iframe already
+   * has the full list, so the extra hop would only make filtering lag behind typing.
+   */
+  narrowInlineMenuList(value: string) {
+    this.listIframe?.postMessageToInlineMenuIframe({
+      command: "narrowAutofillInlineMenuList",
+      value,
+    });
+  }
+
+  /**
    * Updates the position of both the inline menu button and inline menu list.
    */
   private async appendInlineMenuElements({ overlayElement }: AutofillExtensionMessage) {

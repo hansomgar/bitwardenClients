@@ -25,6 +25,16 @@ export class AutofillInlineMenuIframeElement {
   }
 
   /**
+   * Sends a message straight into the iframe, bypassing the background.
+   *
+   * Used for narrowing the list while typing, where the iframe already holds the full list and a
+   * background round trip would only add latency.
+   */
+  postMessageToInlineMenuIframe(message: Record<string, unknown>) {
+    this.autofillInlineMenuIframeService.postMessageToInlineMenuIframe(message);
+  }
+
+  /**
    * Builds and prepends an internal stylesheet to the container node with rules
    * to prevent targeting by the host's global styling rules. This should only be
    * used for pseudo elements such as `::backdrop` or `::before`. All other

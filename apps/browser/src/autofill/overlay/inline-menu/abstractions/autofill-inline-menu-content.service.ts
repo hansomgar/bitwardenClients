@@ -12,5 +12,10 @@ export interface AutofillInlineMenuContentService {
   getOwnedTagNames: () => string[];
   getUnownedTopLayerItems: (includeCandidates?: boolean) => NodeListOf<Element>;
   refreshTopLayerPosition: () => void;
+  /**
+   * Narrows the open list against typed text, delivered straight to the list iframe so filtering
+   * does not wait on a background round trip.
+   */
+  narrowInlineMenuList: (value: string) => void;
   destroy(): void;
 }

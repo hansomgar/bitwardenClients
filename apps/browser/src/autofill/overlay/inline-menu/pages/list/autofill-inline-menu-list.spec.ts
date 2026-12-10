@@ -48,6 +48,91 @@ describe("AutofillInlineMenuList", () => {
     });
   });
 
+  describe("filtering locally inside the iframe", () => {
+    const cipher = (index: number, username: string) =>
+      createAutofillOverlayCipherDataMock(index, { login: { username, passkey: null } });
+
+    const keys = () =>
+      (
+        Array.from(
+          autofillInlineMenuList["ciphersList"].querySelectorAll("li[data-cipher-key]"),
+        ) as HTMLElement[]
+      ).map((r) => r.dataset.cipherKey);
+
+    beforeEach(async () => {
+      postWindowMessage(
+        createInitAutofillInlineMenuListMessageMock({
+          authStatus: AuthenticationStatus.Unlocked,
+          ciphers: [
+            cipher(1, "ahansogar@outlook.com"),
+            cipher(2, "bhsoga@outlook.com"),
+            cipher(3, "chansogar@outlook.com"),
+          ],
+          portKey,
+        }),
+      );
+      await flushPromises();
+    });
+
+    it("narrows without any message leaving the iframe", async () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["narrowListByTypedValue"]("ah");
+
+      expect(keys()).toEqual(["1"]);
+      // Nothing is sent to the parent or the background: the whole filter happens in here.
+      expect(parentSpy).not.toHaveBeenCalled();
+    });
+
+    it("keeps prefix matches ahead of substring matches", async () => {
+      autofillInlineMenuList["narrowListByTypedValue"]("a");
+
+      // "ahansogar" and "chansogar" both contain "a"; only "ahansogar" starts with it.
+      expect(keys()[0]).toBe("1");
+    });
+
+    it("matches case-insensitively", async () => {
+      autofillInlineMenuList["narrowListByTypedValue"]("AH");
+      expect(keys()).toEqual(["1"]);
+    });
+
+    it("restores the full list when the field is cleared", async () => {
+      autofillInlineMenuList["narrowListByTypedValue"]("ah");
+      expect(keys()).toEqual(["1"]);
+
+      autofillInlineMenuList["narrowListByTypedValue"]("");
+      expect(keys()).toEqual(["1", "2", "3"]);
+    });
+
+    it("asks the parent to close the menu when nothing matches", async () => {
+      const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+      parentSpy.mockClear();
+
+      autofillInlineMenuList["narrowListByTypedValue"]("zzz");
+
+      expect(parentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ command: "closeAutofillInlineMenu" }),
+        expect.anything(),
+      );
+    });
+
+    it("reuses the rendered rows across successive keystrokes", async () => {
+      const firstRow = autofillInlineMenuList["ciphersList"].querySelector(
+        'li[data-cipher-key="1"]',
+      );
+
+      for (const value of ["a", "ah", "aha", "ahan"]) {
+        autofillInlineMenuList["narrowListByTypedValue"](value);
+      }
+
+      expect(keys()).toEqual(["1"]);
+      expect(
+        autofillInlineMenuList["ciphersList"].querySelector('li[data-cipher-key="1"]'),
+      ).toBe(firstRow);
+    });
+  });
+
   describe("narrowing the list while typing", () => {
     const cipher = (index: number, username: string) =>
       createAutofillOverlayCipherDataMock(index, { login: { username, passkey: null } });
