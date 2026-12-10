@@ -285,6 +285,27 @@ describe("NotificationBackground", () => {
         site: "github.com",
         account: "dev@example.com",
         remainingMinutes: 27,
+        permanent: false,
+      });
+    });
+
+    it("keeps a permanent flag instead of a huge minute count", async () => {
+      await notificationBackground.showPasskeyAutoAllowNotice(
+        tab,
+        "github.com",
+        "dev@example.com",
+        0,
+        true,
+      );
+
+      const queued = notificationBackground["notificationQueue"].find(
+        (m) => m.type === NotificationType.PasskeyAutoAllow,
+      )!;
+      expect(queued.data).toEqual({
+        site: "github.com",
+        account: "dev@example.com",
+        remainingMinutes: 0,
+        permanent: true,
       });
     });
 

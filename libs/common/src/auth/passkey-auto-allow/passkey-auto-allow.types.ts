@@ -66,6 +66,3 @@ export const PASSKEY_AUTO_ALLOW_LABEL_KEYS: Record<PasskeyAutoAllowDuration, str
   [PasskeyAutoAllowDuration.TwentyFourHours]: "passkeyAutoAllowTwentyFourHours",
   [PasskeyAutoAllowDuration.Permanent]: "passkeyAutoAllowPermanent",
 };
-
-/** Storage location for the passkey auto-allow settings, scoped per account. */
-export const PASSKEY_AUTO_ALLOW_DISK = "passkeyAutoAllow" as const;

@@ -670,6 +670,7 @@ export default class NotificationBackground {
     site: string,
     account: string | null,
     remainingMinutes: number,
+    permanent = false,
   ): Promise<boolean> {
     const domain = Utils.getDomain(tab.url);
     if (domain == null || tab.id == null) {
@@ -680,7 +681,7 @@ export default class NotificationBackground {
       const launchTimestamp = Date.now();
       const queueMessage: PasskeyAutoAllowQueueMessage = {
         type: NotificationType.PasskeyAutoAllow,
-        data: { site, account, remainingMinutes },
+        data: { site, account, remainingMinutes, permanent },
         domain,
         tab,
         launchTimestamp,

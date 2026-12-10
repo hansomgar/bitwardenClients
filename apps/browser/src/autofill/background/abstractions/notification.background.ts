@@ -76,6 +76,8 @@ export type PasskeyAutoAllowNotificationData = {
   site: string;
   account: string | null;
   remainingMinutes: number;
+  /** Whether this is a permanent window; the UI must not turn it into a minute count. */
+  permanent?: boolean;
 };
 
 export type PasskeyAutoAllowQueueMessage = NotificationQueueMessage<

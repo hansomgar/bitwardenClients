@@ -43,11 +43,11 @@ export function PasskeyAutoAllowNotification({
   theme = ThemeTypes.Light,
   type = PasskeyAutoAllowNotificationType,
 }: PasskeyAutoAllowNotificationProps) {
-  const { site, account, remainingMinutes } = params;
+  const { site, account, remainingMinutes, permanent } = params;
 
-  const remaining = chrome.i18n.getMessage("passkeyAutoAllowRemaining", [
-    String(remainingMinutes),
-  ]);
+  const remaining = permanent
+    ? chrome.i18n.getMessage("passkeyAutoAllowPermanentActive")
+    : chrome.i18n.getMessage("passkeyAutoAllowRemaining", [String(remainingMinutes)]);
 
   // The account is the headline: it is what the user must recognise. The site drops to the
   // supporting line alongside the time left. With no account name, the site stands in.

@@ -17,7 +17,10 @@ import {
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
-import { PasskeyAutoAllowServiceAbstraction } from "@bitwarden/common/auth/passkey-auto-allow";
+import {
+  PasskeyAutoAllowDuration,
+  PasskeyAutoAllowServiceAbstraction,
+} from "@bitwarden/common/auth/passkey-auto-allow";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { UserRequestedFallbackAbortReason } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
 import {
@@ -376,10 +379,16 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     try {
       const { site, userName } = info;
 
-      const remainingMinutes = Math.max(
-        1,
-        Math.ceil((await firstValueFrom(this.passkeyAutoAllowService.remainingMs$)) / 60_000),
-      );
+      const permanent =
+        (await firstValueFrom(this.passkeyAutoAllowService.duration$)) ===
+        PasskeyAutoAllowDuration.Permanent;
+      // A permanent window is a far-future timestamp, not a meaningful number of minutes.
+      const remainingMinutes = permanent
+        ? 0
+        : Math.max(
+            1,
+            Math.ceil((await firstValueFrom(this.passkeyAutoAllowService.remainingMs$)) / 60_000),
+          );
 
       const shownInPage =
         this.tab != null &&
@@ -388,6 +397,7 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
           site,
           userName,
           remainingMinutes,
+          permanent,
         ));
 
       if (shownInPage) {

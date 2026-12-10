@@ -14,6 +14,8 @@ export type PasskeyAutoAllowNotificationParams = {
   account?: string | null;
   /** Whole minutes left in the auto-allow window at the time the notice was raised. */
   remainingMinutes: number;
+  /** True when the selected duration never expires; do not convert it into minutes. */
+  permanent?: boolean;
 };
 
 /** Narrowing helper used by the bar to pick the right component. */
