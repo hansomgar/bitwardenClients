@@ -66,44 +66,54 @@ export class VaultPopupItemsService {
   private _ciphersLoading$ = new Subject<void>();
 
   /**
-   * Whether the autofill suggestions section should follow the user's vault list sort
-   * order instead of the built-in most-recently-used ordering.
+   * Whether the autofill suggestions section has been temporarily switched back to the
+   * official most-recently-used ordering, overriding the configured vault list sort order.
    *
-   * Deliberately in-memory and reset to `false` on every popup open: the official
-   * behavior is most-recently-used first, and this toggle only exists so users can take a
-   * one-off look at the list in their configured order.
+   * The section follows the configured order by default, so this flag is the *exception*:
+   * it is in-memory and resets to `false` on every popup open, which means reopening the
+   * popup always returns to the configured order.
    * @private
    */
-  private readonly _autofillFollowsVaultSortOrder$ = new BehaviorSubject<boolean>(false);
+  private readonly _autofillTemporarilyLastUsed$ = new BehaviorSubject<boolean>(false);
 
   /**
    * Whether the autofill suggestions section should be sorted by account username,
    * ascending.
    *
    * Only meaningful when the configured vault list sort order is most-recently-used: in
-   * that case "follow the setting" would be indistinguishable from "most recent", so the
+   * that case following the setting would be indistinguishable from "most recent", so the
    * toggle offers account ordering instead of being a no-op.
    * @private
    */
   private readonly _autofillSortsByUsername$ = new BehaviorSubject<boolean>(false);
 
   /**
-   * Emits whether the autofill suggestions section is currently ordered by the vault list
-   * sort order rather than by most recently used.
+   * Emits `true` while the autofill suggestions section is temporarily showing the
+   * official most-recently-used ordering instead of the configured order.
    */
-  readonly autofillFollowsVaultSortOrder$: Observable<boolean> =
-    this._autofillFollowsVaultSortOrder$.asObservable();
+  readonly autofillTemporarilyLastUsed$: Observable<boolean> =
+    this._autofillTemporarilyLastUsed$.asObservable();
 
   /**
    * Emits whether the autofill suggestions section is currently ordered by account
-   * username instead of by most recently used.
+   * username rather than by the configured order.
    */
   readonly autofillSortsByUsername$: Observable<boolean> =
     this._autofillSortsByUsername$.asObservable();
 
   /**
+   * Emits the configured vault list sort order, so the autofill section can name the
+   * ordering it currently uses instead of showing a generic "by setting" label.
+   */
+  readonly configuredSortOrder$: Observable<VaultListSortOrder> =
+    this.vaultSettingsService.vaultListSortOrder$.pipe(
+      distinctUntilChanged(),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+
+  /**
    * Emits `true` when the configured vault list sort order is most-recently-used, i.e. when
-   * the toggle has to fall back to account ordering instead of following the setting.
+   * the toggle has to fall back to username ordering instead of following the setting.
    */
   readonly configuredSortIsLastUsed$: Observable<boolean> =
     this.vaultSettingsService.vaultListSortOrder$.pipe(
@@ -267,7 +277,7 @@ export class VaultPopupItemsService {
     this._otherAutoFillTypes$,
     this.vaultPopupAutofillService.currentAutofillTab$,
     this.vaultSettingsService.vaultListSortOrder$,
-    this._autofillFollowsVaultSortOrder$,
+    this._autofillTemporarilyLastUsed$,
     this._autofillSortsByUsername$,
   ]).pipe(
     switchMap(
@@ -276,7 +286,7 @@ export class VaultPopupItemsService {
         otherTypes,
         tab,
         sortOrder,
-        followsVaultSortOrder,
+        temporarilyLastUsed,
         sortsByUsername,
       ]) => {
         if (!tab || !tab.url) {
@@ -290,18 +300,18 @@ export class VaultPopupItemsService {
         );
 
         // Three states, in priority order:
-        //  1. Explicit account ordering — used when the configured order is the default, so
+        //  1. Explicit username ordering — used when the configured order is the default, so
         //     the toggle can still produce a visible change.
-        //  2. Follow the configured vault list sort order.
-        //  3. Fall back to the official most-recently-used ordering.
+        //  2. Temporarily back to most-recently-used, overriding the configured order.
+        //  3. The configured vault list sort order (the default state).
         //
         // No `sortOrder !== LastUsed` short-circuit here: it used to make the toggle a no-op
         // for every user who left the setting at its default value.
-        let effectiveSortOrder: VaultListSortOrder = VaultListSortOrder.LastUsed;
+        let effectiveSortOrder: VaultListSortOrder = sortOrder;
         if (sortsByUsername) {
           effectiveSortOrder = VaultListSortOrder.UsernameAsc;
-        } else if (followsVaultSortOrder) {
-          effectiveSortOrder = sortOrder;
+        } else if (temporarilyLastUsed) {
+          effectiveSortOrder = VaultListSortOrder.LastUsed;
         }
 
         return autofillCiphers.sort(this.sortCiphersForAutofill(effectiveSortOrder));
@@ -437,12 +447,13 @@ export class VaultPopupItemsService {
   }
 
   /**
-   * Flips the autofill suggestions section between two orderings.
+   * Flips the autofill suggestions section between the configured ordering and the official
+   * most-recently-used ordering.
    *
-   * When the configured vault list sort order is something meaningful, the toggle switches
-   * between that order and most-recently-used. When the configured order is the default
-   * (most-recently-used), following the setting would be a no-op, so the toggle switches
-   * between account ordering and most-recently-used instead.
+   * The section follows the configured vault list sort order by default, so the toggle
+   * temporarily overrides it with most-recently-used. When the configured order *is* the
+   * default (most-recently-used), overriding it would be a no-op, so the toggle switches
+   * between username ordering and most-recently-used instead.
    *
    * The two flags are mutually exclusive so the rendered list always has a single,
    * predictable ordering.
@@ -450,11 +461,11 @@ export class VaultPopupItemsService {
   toggleAutofillSortOrder() {
     if (this._latestConfiguredSortOrder === VaultListSortOrder.LastUsed) {
       this._autofillSortsByUsername$.next(!this._autofillSortsByUsername$.getValue());
-      this._autofillFollowsVaultSortOrder$.next(false);
+      this._autofillTemporarilyLastUsed$.next(false);
       return;
     }
 
-    this._autofillFollowsVaultSortOrder$.next(!this._autofillFollowsVaultSortOrder$.getValue());
+    this._autofillTemporarilyLastUsed$.next(!this._autofillTemporarilyLastUsed$.getValue());
     this._autofillSortsByUsername$.next(false);
   }
 

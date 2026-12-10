@@ -13,6 +13,7 @@ import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/pl
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import { VaultListSortOrder } from "@bitwarden/common/vault/enums/vault-list-sort-order.enum";
 import { CompactModeService, DialogService, ToastService } from "@bitwarden/components";
 import { StateProvider } from "@bitwarden/state";
 import { PasswordRepromptService } from "@bitwarden/vault";
@@ -36,9 +37,12 @@ describe("AutofillVaultListItemsComponent (render integration)", () => {
   let fixture: ComponentFixture<AutofillVaultListItemsComponent>;
 
   const autoFillCiphers$ = new BehaviorSubject<PopupCipherViewLike[]>([]);
-  const autofillFollowsVaultSortOrder$ = new BehaviorSubject<boolean>(false);
+  const autofillTemporarilyLastUsed$ = new BehaviorSubject<boolean>(false);
   const autofillSortsByUsername$ = new BehaviorSubject<boolean>(false);
   const configuredSortIsLastUsed$ = new BehaviorSubject<boolean>(true);
+  const configuredSortOrder$ = new BehaviorSubject<VaultListSortOrder>(
+    VaultListSortOrder.LastUsed,
+  );
   const toggleAutofillSortOrder = jest.fn();
 
   const cipher = {
@@ -68,9 +72,10 @@ describe("AutofillVaultListItemsComponent (render integration)", () => {
           useValue: {
             autoFillCiphers$,
             hasFilterApplied$: new BehaviorSubject(false),
-            autofillFollowsVaultSortOrder$,
+            autofillTemporarilyLastUsed$,
             autofillSortsByUsername$,
             configuredSortIsLastUsed$,
+            configuredSortOrder$,
             toggleAutofillSortOrder,
           },
         },
@@ -133,13 +138,16 @@ describe("AutofillVaultListItemsComponent (render integration)", () => {
     fixture.debugElement
       .queryAll(By.css("button"))
       .find((b) =>
-        /autofillSortBy(Setting|LastUsed|Username)/.test((b.nativeElement.textContent || "").trim()),
+        /autofillSortBy(NameAsc|NameDesc|UsernameAsc|UsernameDesc|LastUsed)/.test(
+          (b.nativeElement.textContent || "").trim(),
+        ),
       );
 
   beforeEach(() => {
-    autofillFollowsVaultSortOrder$.next(false);
+    autofillTemporarilyLastUsed$.next(false);
     autofillSortsByUsername$.next(false);
     configuredSortIsLastUsed$.next(true);
+    configuredSortOrder$.next(VaultListSortOrder.LastUsed);
   });
 
   it("projects the sort toggle into the section header", () => {
@@ -147,24 +155,26 @@ describe("AutofillVaultListItemsComponent (render integration)", () => {
     expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortByLastUsed");
   });
 
-  it("labels the chip by account when the setting is the default and account order is active", () => {
+  it("labels the chip by username when the setting is the default and username order is active", () => {
     autofillSortsByUsername$.next(true);
     fixture.detectChanges();
 
-    expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortByUsername");
+    expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortByUsernameAsc");
   });
 
-  it("labels the chip by setting when a meaningful sort order is configured", () => {
+  it("labels the chip with the configured option instead of a generic 'by setting'", () => {
     configuredSortIsLastUsed$.next(false);
-    autofillFollowsVaultSortOrder$.next(true);
+    configuredSortOrder$.next(VaultListSortOrder.NameAsc);
+    autofillTemporarilyLastUsed$.next(false);
     fixture.detectChanges();
 
-    expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortBySetting");
+    expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortByNameAsc");
   });
 
-  it("labels the chip by recent use when nothing else is active", () => {
-    autofillSortsByUsername$.next(false);
-    autofillFollowsVaultSortOrder$.next(false);
+  it("labels the chip by recent use when the order is temporarily overridden", () => {
+    configuredSortIsLastUsed$.next(false);
+    configuredSortOrder$.next(VaultListSortOrder.UsernameDesc);
+    autofillTemporarilyLastUsed$.next(true);
     fixture.detectChanges();
 
     expect(sortToggle()!.nativeElement.textContent.trim()).toBe("autofillSortByLastUsed");
