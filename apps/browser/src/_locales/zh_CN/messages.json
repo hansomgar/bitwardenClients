@@ -6938,5 +6938,8 @@
   },
   "passkeyAutoAllowNoticeSuffix": {
     "message": " 的 PassKey"
+  },
+  "passkeyAutoAllowPermanentActive": {
+    "message": "永久生效"
   }
 }

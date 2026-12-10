@@ -28,13 +28,13 @@ import { PolicyType } from "@bitwarden/common/admin-console/enums";
 import { getFirstPolicy } from "@bitwarden/common/admin-console/services/policy/default-policy.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
-import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import {
   PasskeyAutoAllowDuration,
   PasskeyAutoAllowServiceAbstraction,
   PASSKEY_AUTO_ALLOW_LABEL_KEYS,
   PASSKEY_AUTO_ALLOW_OPTIONS,
 } from "@bitwarden/common/auth/passkey-auto-allow";
+import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
@@ -158,10 +158,16 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
   protected readonly passkeyAutoAllowRemaining$: Observable<string | null> = combineLatest([
     timer(0, 60_000),
     this.passkeyAutoAllowService.expiresAt$,
+    this.passkeyAutoAllowService.duration$,
   ]).pipe(
-    map(([, expiresAt]) => {
+    map(([, expiresAt, duration]) => {
       if (expiresAt == null) {
         return null;
+      }
+      // "Permanent" is stored as a far-future deadline, which would otherwise be printed as a
+      // meaningless nine-digit minute count. It never expires, so say that instead.
+      if (duration === PasskeyAutoAllowDuration.Permanent) {
+        return this.i18nService.t("passkeyAutoAllowPermanentActive");
       }
       const remainingMs = expiresAt - Date.now();
       if (remainingMs <= 0) {

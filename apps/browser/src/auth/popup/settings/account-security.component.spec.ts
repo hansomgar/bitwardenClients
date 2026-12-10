@@ -20,14 +20,14 @@ import {
   PasskeyAutoAllowDuration,
   PasskeyAutoAllowServiceAbstraction,
 } from "@bitwarden/common/auth/passkey-auto-allow";
-import {
-  UiLockServiceAbstraction,
-  UiLockTimeoutStringType,
-} from "@bitwarden/common/key-management/ui-lock";
 import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
 import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
 import { SharedUnlockSettingsService } from "@bitwarden/common/key-management/shared-unlock";
+import {
+  UiLockServiceAbstraction,
+  UiLockTimeoutStringType,
+} from "@bitwarden/common/key-management/ui-lock";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
 import { ProfileResponse } from "@bitwarden/common/models/response/profile.response";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
@@ -91,17 +91,22 @@ describe("AccountSecurityComponent", () => {
   const dialogService = mock<DialogService>();
   const keyService = mock<KeyService>();
   const lockService = mock<LockService>();
-const uiLockService = {
-  getUiLockTimeout$: () => of(UiLockTimeoutStringType.Never),
-  setUiLockTimeout: jest.fn().mockResolvedValue(undefined),
-} as unknown as UiLockServiceAbstraction;
-const passkeyAutoAllowService = {
-  duration$: of(PasskeyAutoAllowDuration.Never),
-  expiresAt$: of(null),
-  remainingMs$: of(0),
-  isActive: jest.fn().mockResolvedValue(false),
-  setDuration: jest.fn().mockResolvedValue(undefined),
-} as unknown as PasskeyAutoAllowServiceAbstraction;  const policyService = mock<PolicyService>();
+  const uiLockService = {
+    getUiLockTimeout$: () => of(UiLockTimeoutStringType.Never),
+    setUiLockTimeout: jest.fn().mockResolvedValue(undefined),
+  } as unknown as UiLockServiceAbstraction;
+  const passkeyDurationSubject = new BehaviorSubject<PasskeyAutoAllowDuration>(
+    PasskeyAutoAllowDuration.Never,
+  );
+  const passkeyExpiresAtSubject = new BehaviorSubject<number | null>(null);
+  const passkeyAutoAllowService = {
+    duration$: passkeyDurationSubject.asObservable(),
+    expiresAt$: passkeyExpiresAtSubject.asObservable(),
+    remainingMs$: of(0),
+    isActive: jest.fn().mockResolvedValue(false),
+    setDuration: jest.fn().mockResolvedValue(undefined),
+  } as unknown as PasskeyAutoAllowServiceAbstraction;
+  const policyService = mock<PolicyService>();
   const phishingDetectionSettingsService = mock<PhishingDetectionSettingsServiceAbstraction>();
   const pinServiceAbstraction = mock<PinServiceAbstraction>();
   const platformUtilsService = mock<PlatformUtilsService>();
@@ -202,6 +207,8 @@ const passkeyAutoAllowService = {
     // tests can push different values after component creation.
     phishingAvailableSubject = new BehaviorSubject<boolean>(true);
     phishingEnabledSubject = new BehaviorSubject<boolean>(true);
+    passkeyDurationSubject.next(PasskeyAutoAllowDuration.Never);
+    passkeyExpiresAtSubject.next(null);
 
     (phishingDetectionSettingsService.available$ as any) = phishingAvailableSubject.asObservable();
     (phishingDetectionSettingsService.enabled$ as any) = phishingEnabledSubject.asObservable();
@@ -213,6 +220,26 @@ const passkeyAutoAllowService = {
 
   afterEach(() => {
     jest.resetAllMocks();
+  });
+
+  describe("passkey auto-allow remaining time", () => {
+    it("reports permanent instead of a nine-digit minute count", async () => {
+      passkeyDurationSubject.next(PasskeyAutoAllowDuration.Permanent);
+      passkeyExpiresAtSubject.next(Number.MAX_SAFE_INTEGER - Date.now());
+
+      const remaining = await firstValueFrom(component["passkeyAutoAllowRemaining$"]);
+
+      expect(remaining).toBe("passkeyAutoAllowPermanentActive-used-i18n");
+    });
+
+    it("still counts down for a fixed duration", async () => {
+      passkeyDurationSubject.next(PasskeyAutoAllowDuration.OneHour);
+      passkeyExpiresAtSubject.next(Date.now() + 60 * 60_000);
+
+      const remaining = await firstValueFrom(component["passkeyAutoAllowRemaining$"]);
+
+      expect(remaining).toBe("passkeyAutoAllowRemaining-used-i18n");
+    });
   });
 
   it("pin enabled when RemoveUnlockWithPin policy is not set", async () => {

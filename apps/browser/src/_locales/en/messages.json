@@ -6947,5 +6947,8 @@
   },
   "passkeyAutoAllowNoticeSuffix": {
     "message": ""
+  },
+  "passkeyAutoAllowPermanentActive": {
+    "message": "Active permanently"
   }
 }
