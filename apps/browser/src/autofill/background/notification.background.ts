@@ -72,6 +72,7 @@ import {
   LockedVaultPendingNotificationsData,
   NotificationBackgroundExtensionMessage,
   NotificationBackgroundExtensionMessageHandlers,
+  BackgroundOnMessageHandlerParams,
 } from "./abstractions/notification.background";
 import {
   LoginSecurityTaskInfo,
@@ -116,6 +117,8 @@ export default class NotificationBackground {
   ]);
   private unlockPopoutTabId?: number;
   private readonly extensionMessageHandlers: NotificationBackgroundExtensionMessageHandlers = {
+    bgShowPasskeyAutoAllowNotice: ({ message, sender }: BackgroundOnMessageHandlerParams) =>
+      this.handleShowPasskeyAutoAllowNotice(message as OverlayBackgroundExtensionMessage, sender),
     bgAdjustNotificationBar: ({ message, sender }) =>
       this.handleAdjustNotificationBarMessage(message, sender),
     bgCloseNotificationBar: ({ message, sender }) =>
@@ -506,6 +509,75 @@ export default class NotificationBackground {
       // trusted system fields always win on key collision.
       params: { ...data, ...rest },
     });
+  }
+
+  /**
+   * Shows the page-level bar telling the user their passkey was used without a prompt.
+   *
+   * Called from the FIDO2 message handler rather than injected as a dependency, because
+   * `NotificationBackground` already depends on `Fido2Background`; a direct reference back
+   * would create a cycle and the constructor order would not allow it either.
+   *
+   * @returns `true` when the bar was handed to the content script, `false` when it could not
+   *          be shown (for example on a page without the content script).
+   */
+  async showPasskeyAutoAllowNotice(
+    tab: chrome.tabs.Tab,
+    site: string,
+    account: string | null,
+    remainingMinutes: number,
+  ): Promise<boolean> {
+    try {
+      await BrowserApi.tabSendMessageData(tab, "openNotificationBar", {
+        type: "passkey-auto-allow",
+        typeData: {
+          theme: await firstValueFrom(this.themeStateService.selectedTheme$),
+          launchTimestamp: Date.now(),
+          showAnimations:
+            (await firstValueFrom(this.autofillService.enableNotificationAnimation$)) ?? true,
+        },
+        params: { site, account, remainingMinutes },
+      });
+      return true;
+    } catch (error) {
+      this.logService.warning("Could not show the passkey auto-allow notice in the page.", error);
+      return false;
+    }
+  }
+
+  /**
+   * Handles a request from the FIDO2 layer to show the passkey auto-allow bar.
+   *
+   * The caller sends the target tab explicitly because the message may originate from a
+   * context whose `sender.tab` is not the page the ceremony belongs to.
+   */
+  private async handleShowPasskeyAutoAllowNotice(
+    message: OverlayBackgroundExtensionMessage,
+    sender: chrome.runtime.MessageSender,
+  ): Promise<boolean> {
+    const data = message as unknown as {
+      tabId?: number;
+      site?: string;
+      account?: string | null;
+      remainingMinutes?: number;
+    };
+
+    const tabId = data.tabId ?? sender.tab?.id;
+    if (tabId == null || !data.site) {
+      return false;
+    }
+
+    const tab = await BrowserApi.getTab(tabId);
+    if (!tab) {
+      return false;
+    }
+
+    return this.showPasskeyAutoAllowNotice(
+      tab,
+      data.site,
+      data.account ?? null,
+      data.remainingMinutes ?? 0,
+    );
   }
 
   /**

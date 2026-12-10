@@ -6848,7 +6848,7 @@
     "message": "Permanently"
   },
   "passkeyAutoAllowRemaining": {
-    "message": "{0} minutes remaining"
+    "message": "$COUNT$ minutes remaining"
   },
   "passkeyAutoAllowLessThanMinute": {
     "message": "Less than a minute remaining"
@@ -6860,9 +6860,18 @@
     "message": "Sites with a saved passkey will not prompt for confirmation during this window. Auto-allow applies only when exactly one passkey matches the site; with several accounts you still choose which one to use."
   },
   "passkeyAutoAllowNotice": {
-    "message": "Auto-allowed PassKey for {0} ({1})"
+    "message": "Auto-allowed PassKey for $SITE$ ($ACCOUNT$)"
   },
   "passkeyAutoAllowNoticeNoUser": {
-    "message": "Auto-allowed PassKey for {0}"
+    "message": "Auto-allowed PassKey for $SITE$"
+  },
+  "passkeyAutoAllowNoticeTitle": {
+    "message": "Passkey auto-allow"
+  },
+  "passkeyAutoAllowDismiss": {
+    "message": "Dismiss"
+  },
+  "passkeyAutoAllowRemainingShort": {
+    "message": "$COUNT$ minutes remaining"
   }
 }

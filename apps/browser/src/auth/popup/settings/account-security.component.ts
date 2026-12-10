@@ -6,6 +6,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { Router, RouterModule } from "@angular/router";
 import {
   BehaviorSubject,
+  combineLatest,
   concatMap,
   distinctUntilChanged,
   firstValueFrom,
@@ -148,17 +149,17 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
 
   /**
    * Human readable remaining time for the active passkey auto-allow window, or `null` when
-   * the feature is off or the window has expired.
+   * the feature is off.
    *
-   * Ticks once a minute so the countdown stays truthful without a per-second timer; the
-   * underlying deadline is an absolute timestamp, so no state has to be written to advance it.
+   * Recomputed on a one-minute tick and whenever the deadline changes, so the countdown stays
+   * truthful without writing any state. The deadline itself is an absolute timestamp, which is
+   * what lets the wording be derived rather than persisted.
    */
-  protected readonly passkeyAutoAllowRemaining$: Observable<string | null> = timer(
-    0,
-    60_000,
-  ).pipe(
-    switchMap(() => this.passkeyAutoAllowService.expiresAt$),
-    map((expiresAt) => {
+  protected readonly passkeyAutoAllowRemaining$: Observable<string | null> = combineLatest([
+    timer(0, 60_000),
+    this.passkeyAutoAllowService.expiresAt$,
+  ]).pipe(
+    map(([, expiresAt]) => {
       if (expiresAt == null) {
         return null;
       }

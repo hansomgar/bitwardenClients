@@ -305,11 +305,11 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
   }
 
   /**
-   * Tells the user why no picker appeared, naming the site and account.
+   * Tells the user why no picker appeared, naming the site, account and time left.
    *
-   * A system notification is used rather than a toast because the popup is normally closed
-   * during a passkey ceremony — the FIDO2 popout only opens when interaction is needed, which
-   * by definition it is not here.
+   * The page-level bar is preferred because a passkey ceremony always happens inside a page,
+   * and the popup is usually closed at that moment. The system notification is a fallback for
+   * pages where the content script cannot render the bar.
    */
   private async notifyPasskeyAutoAllowed(cipherId: string): Promise<void> {
     try {
@@ -318,18 +318,37 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
       const passkey = cipher?.login?.fido2Credentials?.[0];
 
       // `rpId` and `userName` are encrypted strings on the domain model; coerce for display.
-      const rpId = String(passkey?.rpId ?? this.tab?.url ?? "");
+      const site = String(passkey?.rpId ?? this.tab?.url ?? "");
       const userName = passkey?.userName != null ? String(passkey.userName) : null;
 
-      if (!this.passkeyAutoAllowService.shouldNotify(rpId)) {
+      if (!this.passkeyAutoAllowService.shouldNotify(site)) {
         return;
       }
 
+      const remainingMinutes = Math.max(
+        1,
+        Math.ceil((await firstValueFrom(this.passkeyAutoAllowService.remainingMs$)) / 60_000),
+      );
+
+      const shownInPage =
+        this.tab?.id != null &&
+        (await BrowserApi.sendMessageWithResponse<boolean>("bgShowPasskeyAutoAllowNotice", {
+          tabId: this.tab.id,
+          site,
+          account: userName,
+          remainingMinutes,
+        }));
+
+      if (shownInPage) {
+        return;
+      }
+
+      // Fallback: no content script on this page, so use the system notification.
       await this.systemNotificationService.create({
-        title: this.i18nService.t("passkeyAutoAllowHeader"),
+        title: this.i18nService.t("passkeyAutoAllowNoticeTitle"),
         body: userName
-          ? this.i18nService.t("passkeyAutoAllowNotice", rpId, userName)
-          : this.i18nService.t("passkeyAutoAllowNoticeNoUser", rpId),
+          ? this.i18nService.t("passkeyAutoAllowNotice", site, userName)
+          : this.i18nService.t("passkeyAutoAllowNoticeNoUser", site),
         buttons: [],
       });
     } catch {

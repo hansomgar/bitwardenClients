@@ -6839,7 +6839,7 @@
     "message": "永久"
   },
   "passkeyAutoAllowRemaining": {
-    "message": "剩余 {0} 分钟"
+    "message": "剩余 $COUNT$ 分钟"
   },
   "passkeyAutoAllowLessThanMinute": {
     "message": "剩余不足 1 分钟"
@@ -6851,9 +6851,18 @@
     "message": "在设定时间内访问已保存 PassKey 的网站将不再弹窗确认。仅当该网站只有一个可用 PassKey 时自动允许；多个账号时仍需手动选择。"
   },
   "passkeyAutoAllowNotice": {
-    "message": "已自动允许 {0} 的 PassKey（{1}）"
+    "message": "已自动允许 $SITE$ 的 PassKey（$ACCOUNT$）"
   },
   "passkeyAutoAllowNoticeNoUser": {
-    "message": "已自动允许 {0} 的 PassKey"
+    "message": "已自动允许 $SITE$ 的 PassKey"
+  },
+  "passkeyAutoAllowNoticeTitle": {
+    "message": "PassKey 自动允许"
+  },
+  "passkeyAutoAllowDismiss": {
+    "message": "关闭"
+  },
+  "passkeyAutoAllowRemainingShort": {
+    "message": "剩余 $COUNT$ 分钟"
   }
 }

@@ -7,6 +7,8 @@ import type { FolderView } from "@bitwarden/common/vault/models/view/folder.view
 import { NotificationCipherData } from "../content/components/cipher/types";
 import { CollectionView, I18n, OrgView } from "../content/components/common-types";
 import { AtRiskNotification } from "../content/components/notification/at-risk-password/container";
+import { PasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/container";
+import { isPasskeyAutoAllowNotification } from "../content/components/notification/passkey-auto-allow/types";
 import { NotificationConfirmationContainer } from "../content/components/notification/confirmation/container";
 import { NotificationContainer } from "../content/components/notification/container";
 import { selectedCipher as selectedCipherSignal } from "../content/components/signals/selected-cipher";
@@ -23,6 +25,12 @@ import {
 import { isAtRiskPasswordNotification } from "./utils";
 
 let notificationBarIframeInitData: NotificationBarIframeInitData = {};
+
+/**
+ * How long the passkey auto-allow bar stays on screen. Long enough to read the site and
+ * account, short enough not to linger over the page the user is signing into.
+ */
+const PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS = 3000;
 let windowMessageOrigin: string;
 
 const urlParams = new URLSearchParams(globalThis.location.search);
@@ -101,6 +109,7 @@ export function getNotificationHeaderMessage(i18n: I18n, type?: NotificationType
         [NotificationTypes.Change]: i18n.updateLogin,
         [NotificationTypes.Unlock]: i18n.unlockToSave,
         [NotificationTypes.AtRiskPassword]: i18n.atRiskPassword,
+        [NotificationTypes.PasskeyAutoAllow]: "", // the component renders its own header
       }[type]
     : undefined;
 }
@@ -121,6 +130,7 @@ export function getConfirmationHeaderMessage(i18n: I18n, type?: NotificationType
         [NotificationTypes.Change]: i18n.loginUpdateSuccess,
         [NotificationTypes.Unlock]: "",
         [NotificationTypes.AtRiskPassword]: "",
+        [NotificationTypes.PasskeyAutoAllow]: "",
       }[type]
     : undefined;
 }
@@ -172,6 +182,7 @@ export function getNotificationTestId(
     [NotificationTypes.Add]: "save-notification-bar",
     [NotificationTypes.Change]: "update-notification-bar",
     [NotificationTypes.AtRiskPassword]: "at-risk-notification-bar",
+    [NotificationTypes.PasskeyAutoAllow]: "passkey-auto-allow-notification-bar",
   }[notificationType];
 }
 
@@ -233,6 +244,28 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
     const UnlockNotification = NotificationContainer({ ...notificationConfig, handleSaveAction });
 
     return render(UnlockNotification, document.body);
+  }
+
+  // Handle PasskeyAutoAllowNotification render
+  if (isPasskeyAutoAllowNotification(notificationBarIframeInitData)) {
+    // This bar only reports something already done, so it must not require a dismissal —
+    // it slides away on its own while the user continues the sign-in flow.
+    globalThis.setTimeout(
+      () => sendPlatformMessage({ command: "bgCloseNotificationBar" }),
+      PASSKEY_AUTO_ALLOW_BAR_TIMEOUT_MS,
+    );
+
+    return render(
+      PasskeyAutoAllowNotification({
+        ...notificationBarIframeInitData,
+        theme: resolvedTheme,
+        i18n,
+        notificationTestId,
+        params: notificationBarIframeInitData.params,
+        handleCloseNotification,
+      }),
+      document.body,
+    );
   }
 
   // Handle AtRiskPasswordNotification render
