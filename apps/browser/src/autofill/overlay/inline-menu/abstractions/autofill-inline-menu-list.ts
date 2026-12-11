@@ -13,6 +13,12 @@ export type UpdateAutofillInlineMenuListCiphersParams = {
    * rebuilt, so filtering does not re-fetch icons or reset the scroll position.
    */
   isNarrowingUpdate?: boolean;
+  /**
+   * Set when the list was opened by an explicit user action (shield button / arrow key).
+   * An explicit open with zero candidates renders the no-results card; an automatic open with
+   * zero candidates hides the list instead.
+   */
+  isExplicitOpen?: boolean;
 };
 
 export type UpdateAutofillInlineMenuListCiphersMessage = AutofillInlineMenuListMessage &
@@ -37,6 +43,7 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   showSaveLoginMenu?: boolean;
   showAnimations?: boolean;
   vaultListDisplayCount?: number;
+  isExplicitOpen?: boolean;
 };
 
 export type AutofillInlineMenuListWindowMessageHandlers = {

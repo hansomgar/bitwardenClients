@@ -114,6 +114,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showSaveLoginMenu,
       showAnimations = true,
       vaultListDisplayCount,
+      isExplicitOpen = false,
     } = message;
 
     if (vaultListDisplayCount != null) {
@@ -161,6 +162,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.updateListItems({
       ciphers,
       showInlineMenuAccountCreation,
+      isExplicitOpen,
     });
   }
 
@@ -552,6 +554,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     ciphers = [],
     showInlineMenuAccountCreation = false,
     isNarrowingUpdate = false,
+    isExplicitOpen = false,
   }: UpdateAutofillInlineMenuListCiphersParams) {
     if (this.isPasskeyAuthInProgress) {
       return;
@@ -564,10 +567,18 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.unnarrowedCiphers = filtered;
     }
 
-    // With nothing to show, hide the list rather than render the "no items to show" card.
-    // Hiding keeps the iframe and its port alive, so a later matching update can reveal the
-    // list again without rebuilding it.
+    // With nothing to show, an automatic open hides the list instead of rendering a panel.
+    // An explicit open (shield button / arrow key) must still produce a visible list, so it
+    // renders the no-results card. Hiding keeps the iframe and its port alive, so a later
+    // matching update can reveal the list again without rebuilding it.
     if (!filtered.length) {
+      if (isExplicitOpen) {
+        this.setListHiddenForNoMatches(false);
+        this.resetInlineMenuContainer();
+        this.buildNoResultsInlineMenuList();
+        return;
+      }
+
       this.setListHiddenForNoMatches(true);
       this.resetInlineMenuContainer();
       return;
@@ -735,6 +746,20 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         "inline-menu-list-container--with-new-item-button",
       );
     }
+  }
+
+  /**
+   * Inline menu view presented when an explicit open finds no ciphers for the page.
+   * Facilitates the ability to add a new vault item from the inline menu.
+   */
+  private buildNoResultsInlineMenuList() {
+    const noItemsMessage = globalThis.document.createElement("div");
+    noItemsMessage.classList.add("no-items", "inline-menu-list-message");
+    noItemsMessage.textContent = this.getTranslation("noItemsToShow");
+
+    const newItemButton = this.buildNewItemButton();
+
+    this.inlineMenuListContainer.append(noItemsMessage, newItemButton);
   }
 
   /**

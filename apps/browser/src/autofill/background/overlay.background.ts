@@ -154,6 +154,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuPosition: InlineMenuPosition = {};
   private cardAndIdentityCiphers: Set<CipherView> | null = null;
   private currentInlineMenuCiphersCount: number = 0;
+  /**
+   * Whether the list was last opened by an explicit user action (shield button / arrow key).
+   * An explicit open must always produce a visible list, even with zero candidates; an automatic
+   * open on field focus stays hidden when there is nothing to fill. The list iframe decides from
+   * the delivered data plus this flag, never from a possibly stale cipher count.
+   */
+  private inlineMenuListOpenedExplicitly = false;
   private currentAddNewItemData: CurrentAddNewItemData | null = null;
   private focusedFieldData: FocusedFieldData | null = null;
   private allFieldData: AutofillField[] = [];
@@ -540,6 +547,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       showInlineMenuAccountCreation: this.shouldShowInlineMenuAccountCreation(),
       showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
       focusedFieldHasValue: await this.checkFocusedFieldHasValue(tab),
+      isExplicitOpen: this.inlineMenuListOpenedExplicitly,
     });
   }
 
@@ -2462,10 +2470,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.cancelInlineMenuDelayedClose$.next(true);
 
     if (isOpeningFullInlineMenu) {
+      this.inlineMenuListOpenedExplicitly = true;
       await this.updateInlineMenuPosition(sender, AutofillOverlayElement.Button);
       await this.updateInlineMenuPosition(sender, AutofillOverlayElement.List);
+      // Deliver an authoritative update on every explicit open: a reused iframe may still be
+      // hidden from an earlier no-match filter, and an empty explicit open must show the
+      // no-results card instead of nothing.
+      await this.updateInlineMenuListCiphers(sender.tab);
       return;
     }
+
+    this.inlineMenuListOpenedExplicitly = false;
 
     if (!(await this.checkFocusedFieldHasValue(sender.tab))) {
       await this.openInlineMenuOnEmptyField(sender);
@@ -2483,15 +2498,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private async openInlineMenuOnEmptyField(sender: chrome.runtime.MessageSender) {
     if ((await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.OnFieldFocus) {
       await this.updateInlineMenuPosition(sender, AutofillOverlayElement.Button);
-
-      // With nothing to list, opening it would only show the "no items to show" card.
-      if (this.currentInlineMenuCiphersCount > 0) {
-        await this.updateInlineMenuPosition(sender, AutofillOverlayElement.List);
-      } else {
-        this.closeInlineMenu(sender, {
-          forceCloseInlineMenu: true,
-          overlayElement: AutofillOverlayElement.List,
-        });
+      await this.updateInlineMenuPosition(sender, AutofillOverlayElement.List);
+      // The list iframe hides itself when the delivered set is empty, so an automatic open with
+      // no candidates never shows a panel; deciding here from a cipher count would race the
+      // throttled cipher rebuild and suppress lists that do have candidates.
+      if (sender.tab) {
+        await this.updateInlineMenuListCiphers(sender.tab);
       }
 
       return;
@@ -2582,15 +2594,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     if (port.sender) {
-      // Do not open an empty list that would only show "no items to show".
-      if (this.currentInlineMenuCiphersCount <= 0) {
-        this.closeInlineMenu(port.sender, {
-          forceCloseInlineMenu: true,
-          overlayElement: AutofillOverlayElement.List,
-        });
-        return;
-      }
-
+      // An explicit click always opens the list, with or without candidates; the empty case is
+      // rendered as the no-results card by the list iframe.
       await this.openInlineMenu(port.sender, true);
     }
   }
@@ -3514,6 +3519,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       theme: await firstValueFrom(this.themeStateService.selectedTheme$),
       translations: this.getInlineMenuTranslations(),
       ciphers: isInlineMenuListPort ? await this.getInlineMenuCipherData() : null,
+      isExplicitOpen: this.inlineMenuListOpenedExplicitly,
       portKey: this.portKeyForTab[port.sender.tab.id],
       portName: isInlineMenuListPort
         ? AutofillOverlayPort.ListMessageConnector

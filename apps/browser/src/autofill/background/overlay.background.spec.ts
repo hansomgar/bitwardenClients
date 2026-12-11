@@ -1094,6 +1094,7 @@ describe("OverlayBackground", () => {
         showInlineMenuAccountCreation: false,
         showPasskeysLabels: false,
         focusedFieldHasValue: false,
+        isExplicitOpen: false,
         ciphers: [
           {
             accountCreationFieldType: undefined,
@@ -1188,6 +1189,7 @@ describe("OverlayBackground", () => {
         showInlineMenuAccountCreation: false,
         showPasskeysLabels: false,
         focusedFieldHasValue: false,
+        isExplicitOpen: false,
         ciphers: [
           {
             accountCreationFieldType: undefined,
@@ -1226,6 +1228,7 @@ describe("OverlayBackground", () => {
           showInlineMenuAccountCreation: true,
           showPasskeysLabels: false,
           focusedFieldHasValue: false,
+        isExplicitOpen: false,
           ciphers: [
             {
               accountCreationFieldType: "text",
@@ -1267,6 +1270,7 @@ describe("OverlayBackground", () => {
           showInlineMenuAccountCreation: true,
           showPasskeysLabels: false,
           focusedFieldHasValue: false,
+        isExplicitOpen: false,
           ciphers: [
             {
               accountCreationFieldType: "text",
@@ -1339,6 +1343,7 @@ describe("OverlayBackground", () => {
           showInlineMenuAccountCreation: true,
           showPasskeysLabels: false,
           focusedFieldHasValue: false,
+        isExplicitOpen: false,
           ciphers: [
             {
               accountCreationFieldType: "email",
@@ -1379,6 +1384,7 @@ describe("OverlayBackground", () => {
           showInlineMenuAccountCreation: true,
           showPasskeysLabels: false,
           focusedFieldHasValue: false,
+        isExplicitOpen: false,
           ciphers: [],
         });
       });
@@ -1469,6 +1475,7 @@ describe("OverlayBackground", () => {
         showInlineMenuAccountCreation: false,
         showPasskeysLabels: true,
         focusedFieldHasValue: false,
+        isExplicitOpen: false,
       });
     });
 
@@ -1536,6 +1543,7 @@ describe("OverlayBackground", () => {
         showInlineMenuAccountCreation: false,
         showPasskeysLabels: false,
         focusedFieldHasValue: false,
+        isExplicitOpen: false,
       });
     });
 
@@ -1603,6 +1611,7 @@ describe("OverlayBackground", () => {
         showInlineMenuAccountCreation: false,
         showPasskeysLabels: false,
         focusedFieldHasValue: false,
+        isExplicitOpen: false,
       });
     });
 
@@ -2227,6 +2236,7 @@ describe("OverlayBackground", () => {
           showInlineMenuAccountCreation: true,
           showPasskeysLabels: false,
           focusedFieldHasValue: false,
+        isExplicitOpen: false,
         });
       });
 
@@ -2496,7 +2506,6 @@ describe("OverlayBackground", () => {
         });
 
         it("updates the position of the both button and list elements if the user has the inline menu set to show on field focus", async () => {
-          overlayBackground["currentInlineMenuCiphersCount"] = 1;
           inlineMenuVisibilityMock$.next(AutofillOverlayVisibility.OnFieldFocus);
 
           sendMockExtensionMessage({ command: "openAutofillInlineMenu" }, sender);
@@ -2518,7 +2527,6 @@ describe("OverlayBackground", () => {
             },
             topFrameSendOptions,
           );
-          overlayBackground["currentInlineMenuCiphersCount"] = 0;
         });
 
         it("closes the list if the user has the inline menu set to show on button click and the list is open", async () => {
@@ -3257,7 +3265,6 @@ describe("OverlayBackground", () => {
       });
 
       it("opens the inline menu if the user auth status is unlocked", async () => {
-        overlayBackground["currentInlineMenuCiphersCount"] = 1;
         getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(sender.tab);
         sendMockExtensionMessage(
           {
@@ -3283,12 +3290,23 @@ describe("OverlayBackground", () => {
           },
           { frameId: 0 },
         );
-        overlayBackground["currentInlineMenuCiphersCount"] = 0;
       });
 
-      it("does not open an empty list when there are no ciphers", async () => {
+      it("opens the list on click even when the cached cipher count is zero", async () => {
         overlayBackground["currentInlineMenuCiphersCount"] = 0;
+        getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(sender.tab);
+        sendMockExtensionMessage(
+          {
+            command: "updateFocusedFieldData",
+            focusedFieldData: mock<FocusedFieldData>(),
+          },
+          mock<chrome.runtime.MessageSender>({ tab: buttonMessageConnectorSpy.sender.tab }),
+        );
+        jest
+          .spyOn(overlayBackground as any, "getInlineMenuButtonPosition")
+          .mockReturnValueOnce({ x: 0, y: 0 });
         tabsSendMessageSpy.mockClear();
+        (listPortSpy.postMessage as jest.Mock).mockClear();
 
         sendPortMessage(buttonMessageConnectorSpy, {
           command: "autofillInlineMenuButtonClicked",
@@ -3296,7 +3314,7 @@ describe("OverlayBackground", () => {
         });
         await flushPromises();
 
-        expect(tabsSendMessageSpy).not.toHaveBeenCalledWith(
+        expect(tabsSendMessageSpy).toHaveBeenCalledWith(
           sender.tab,
           {
             command: "appendAutofillInlineMenuToDom",
@@ -3304,13 +3322,11 @@ describe("OverlayBackground", () => {
           },
           { frameId: 0 },
         );
-        expect(tabsSendMessageSpy).toHaveBeenCalledWith(
-          sender.tab,
-          {
-            command: "closeAutofillInlineMenu",
-            overlayElement: AutofillOverlayElement.List,
-          },
-          { frameId: 0 },
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: "updateAutofillInlineMenuListCiphers",
+            isExplicitOpen: true,
+          }),
         );
       });
     });
@@ -3557,27 +3573,45 @@ describe("OverlayBackground", () => {
   });
 
   describe("openInlineMenuOnEmptyField", () => {
-    it("shows only the button and closes the list when there are no ciphers", async () => {
+    it("positions button and list and delivers an automatic cipher update", async () => {
       const sender = mock<chrome.runtime.MessageSender>({
         tab: createChromeTabMock({ id: 1, url: "https://example.com" }),
       });
-      overlayBackground["currentInlineMenuCiphersCount"] = 0;
       jest
         .spyOn(overlayBackground as any, "getInlineMenuVisibility")
         .mockResolvedValue(AutofillOverlayVisibility.OnFieldFocus);
       const updateSpy = jest
         .spyOn(overlayBackground as any, "updateInlineMenuPosition")
         .mockResolvedValue(undefined);
-      const closeSpy = jest.spyOn(overlayBackground as any, "closeInlineMenu").mockImplementation();
+      const ciphersSpy = jest
+        .spyOn(overlayBackground as any, "updateInlineMenuListCiphers")
+        .mockResolvedValue(undefined);
 
       await overlayBackground["openInlineMenuOnEmptyField"](sender);
 
-      expect(updateSpy).toHaveBeenCalledTimes(1);
+      expect(updateSpy).toHaveBeenCalledTimes(2);
       expect(updateSpy).toHaveBeenCalledWith(sender, AutofillOverlayElement.Button);
-      expect(closeSpy).toHaveBeenCalledWith(sender, {
-        forceCloseInlineMenu: true,
-        overlayElement: AutofillOverlayElement.List,
+      expect(updateSpy).toHaveBeenCalledWith(sender, AutofillOverlayElement.List);
+      expect(ciphersSpy).toHaveBeenCalledWith(sender.tab);
+      expect(overlayBackground["inlineMenuListOpenedExplicitly"]).toBe(false);
+    });
+
+    it("marks an explicit open and refreshes the delivered ciphers", async () => {
+      const sender = mock<chrome.runtime.MessageSender>({
+        tab: createChromeTabMock({ id: 1, url: "https://example.com" }),
       });
+      const updateSpy = jest
+        .spyOn(overlayBackground as any, "updateInlineMenuPosition")
+        .mockResolvedValue(undefined);
+      const ciphersSpy = jest
+        .spyOn(overlayBackground as any, "updateInlineMenuListCiphers")
+        .mockResolvedValue(undefined);
+
+      await overlayBackground["openInlineMenu"](sender, true);
+
+      expect(overlayBackground["inlineMenuListOpenedExplicitly"]).toBe(true);
+      expect(updateSpy).toHaveBeenCalledWith(sender, AutofillOverlayElement.List);
+      expect(ciphersSpy).toHaveBeenCalledWith(sender.tab);
     });
   });
 

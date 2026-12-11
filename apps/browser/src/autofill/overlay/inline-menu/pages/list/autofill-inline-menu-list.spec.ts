@@ -350,6 +350,49 @@ describe("AutofillInlineMenuList", () => {
           autofillInlineMenuList["inlineMenuListContainer"].querySelector(".no-items"),
         ).toBeNull();
       });
+
+      it("renders the no-results card when an explicit open finds no ciphers", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            ciphers: [],
+            portKey,
+            isExplicitOpen: true,
+          }),
+        );
+        await flushPromises();
+
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(".no-items"),
+        ).not.toBeNull();
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector("#new-item-button"),
+        ).not.toBeNull();
+      });
+
+      it("reveals the no-results card when an explicit update arrives after an automatic hide", () => {
+        const parentSpy = jest.spyOn(globalThis.parent, "postMessage");
+        parentSpy.mockClear();
+
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListCiphers",
+          ciphers: [],
+          isExplicitOpen: true,
+          token: "test-token",
+        });
+
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(".no-items"),
+        ).not.toBeNull();
+        expect(parentSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: "toggleAutofillInlineMenuHidden",
+            isInlineMenuHidden: false,
+            overlayElement: AutofillOverlayElement.List,
+          }),
+          expectedOrigin,
+        );
+      });
     });
 
     describe("the list of ciphers for an authenticated user", () => {
