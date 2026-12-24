@@ -161,6 +161,25 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * the delivered data plus this flag, never from a possibly stale cipher count.
    */
   private inlineMenuListOpenedExplicitly = false;
+  /**
+   * Incremented whenever the candidate cipher set is replaced. The inline menu data build is
+   * cached against this value: opening the menu builds the data once for the list port init and
+   * once for the explicit update, and both happen for the same cipher set.
+   */
+  private inlineMenuCiphersVersion = 0;
+  /**
+   * The build also depends on the focused field (fill type, TOTP field, account-creation mode) and
+   * on the icon/sort settings, so those are part of the cache key. Caching on the cipher set alone
+   * reused an empty build made before the field was known and kept the list hidden until the next
+   * cipher refresh.
+   */
+  private inlineMenuCipherDataCache: {
+    version: number;
+    focusedFieldData: FocusedFieldData | null;
+    showFavicons: boolean;
+    sortOrder: VaultListSortOrder;
+    data: InlineMenuCipherData[];
+  } | null = null;
   private currentAddNewItemData: CurrentAddNewItemData | null = null;
   private focusedFieldData: FocusedFieldData | null = null;
   private allFieldData: AutofillField[] = [];
@@ -185,6 +204,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     checkIsInlineMenuCiphersPopulated: ({ sender }) =>
       this.checkIsInlineMenuCiphersPopulated(sender),
     updateFocusedFieldData: ({ message, sender }) => this.setFocusedFieldData(message, sender),
+    updateFocusedFieldRects: ({ message, sender }) =>
+      this.updateFocusedFieldRects(message, sender),
     updateIsFieldCurrentlyFocused: ({ message, sender }) =>
       this.updateIsFieldCurrentlyFocused(message, sender),
     checkIsFieldCurrentlyFocused: () => this.checkIsFieldCurrentlyFocused(),
@@ -472,6 +493,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     const authStatus = await firstValueFrom(this.authService.activeAccountStatus$);
     if (authStatus === AuthenticationStatus.Unlocked) {
       this.inlineMenuCiphers = new Map();
+      this.inlineMenuCiphersVersion += 1;
       this.updateOverlayCiphers$.next({ updateAllCipherTypes, refocusField });
     }
   }
@@ -526,6 +548,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     for (let cipherIndex = 0; cipherIndex < ciphersViews.length; cipherIndex++) {
       this.inlineMenuCiphers.set(`inline-menu-cipher-${cipherIndex}`, ciphersViews[cipherIndex]);
     }
+    this.inlineMenuCiphersVersion += 1;
 
     await this.updateInlineMenuListCiphers(currentTab);
 
@@ -634,6 +657,18 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       firstValueFrom(this.environmentService.environment$),
       firstValueFrom(this.vaultSettingsService.autofillListSortOrder$),
     ]);
+
+    const cached = this.inlineMenuCipherDataCache;
+    if (
+      cached?.version === this.inlineMenuCiphersVersion &&
+      cached.focusedFieldData === this.focusedFieldData &&
+      cached.showFavicons === showFavicons &&
+      cached.sortOrder === sortOrder
+    ) {
+      this.currentInlineMenuCiphersCount = cached.data.length;
+      return cached.data;
+    }
+
     const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
     const inlineMenuCiphersArray = Array.from(this.inlineMenuCiphers);
     let inlineMenuCipherData: InlineMenuCipherData[];
@@ -656,6 +691,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     inlineMenuCipherData = this.sortInlineMenuCipherData(inlineMenuCipherData, sortOrder);
 
     this.currentInlineMenuCiphersCount = inlineMenuCipherData.length;
+    this.inlineMenuCipherDataCache = {
+      version: this.inlineMenuCiphersVersion,
+      focusedFieldData: this.focusedFieldData,
+      showFavicons,
+      sortOrder,
+      data: inlineMenuCipherData,
+    };
     return inlineMenuCipherData;
   }
 
@@ -926,7 +968,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     };
 
     if (cipher.type === CipherType.Login) {
-      const totpResponse = cipher.login?.totp
+      // Only a TOTP field renders the generated code. Computing one for every login candidate put
+      // a timer plus an SDK call per cipher on the open path (sequentially), which is what made
+      // list opening slow on vaults with many TOTP-bearing logins.
+      const isTotpField = this.isTotpFieldForCurrentField();
+      const totpResponse = isTotpField && cipher.login?.totp
         ? await firstValueFrom(this.totpService.getCode$(cipher.login.totp))
         : undefined;
 
@@ -936,7 +982,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       inlineMenuData.login = {
         username: cipher.login.username,
         totp: totpResponse?.code,
-        totpField: this.isTotpFieldForCurrentField(),
+        totpField: isTotpField,
         totpCodeTimeInterval: totpResponse?.period,
         passkey:
           hasPasskey && rpName !== undefined && userName !== undefined
@@ -1636,6 +1682,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   private updateLastUsedInlineMenuCipher(inlineMenuCipherId: string, cipher: CipherView) {
     this.inlineMenuCiphers = new Map([[inlineMenuCipherId, cipher], ...this.inlineMenuCiphers]);
+    this.inlineMenuCiphersVersion += 1;
   }
 
   /**
@@ -2158,6 +2205,34 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.updateOverlayCiphers(updateAllCipherTypes).catch((error) =>
         this.logService.error(error),
       );
+    }
+  }
+
+  /**
+   * Updates only the geometry of the most recently focused field. The content script calls this
+   * when the page moves the field after it was focused (scroll, resize, entry animation), so the
+   * inline menu can be repositioned against fresh rects instead of the ones captured on focus.
+   *
+   * The focused field data is updated in place on purpose: the inline menu cipher data cache is
+   * keyed by object identity and a rect change must not invalidate a valid cipher build.
+   *
+   * @param message - The message containing the updated focused field geometry
+   * @param sender - The sender of the extension message
+   */
+  private updateFocusedFieldRects(
+    { focusedFieldData }: OverlayBackgroundExtensionMessage,
+    sender: chrome.runtime.MessageSender,
+  ) {
+    if (!focusedFieldData?.focusedFieldRects || !this.focusedFieldData) {
+      return;
+    }
+    if (!this.senderTabHasFocusedField(sender) || !this.senderFrameHasFocusedField(sender)) {
+      return;
+    }
+
+    this.focusedFieldData.focusedFieldRects = focusedFieldData.focusedFieldRects;
+    if (focusedFieldData.focusedFieldStyles) {
+      this.focusedFieldData.focusedFieldStyles = focusedFieldData.focusedFieldStyles;
     }
   }
 

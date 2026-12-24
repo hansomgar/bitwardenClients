@@ -397,6 +397,7 @@ describe("AutofillOverlayContentService", () => {
           jest.advanceTimersByTime(150);
 
           expect(sendExtensionMessageSpy).toHaveBeenCalledWith("focusAutofillInlineMenuList");
+          jest.useRealTimers();
         });
 
         it("focuses the overlay list when the `ArrowDown` key is pressed", async () => {
@@ -1250,6 +1251,8 @@ describe("AutofillOverlayContentService", () => {
 
           autofillFieldElement.dispatchEvent(new Event("focus"));
           await flushPromises();
+          // The menu opens only after the focused field's position settles.
+          await new Promise((resolve) => setTimeout(resolve, 400));
 
           expect(sendExtensionMessageSpy).toHaveBeenCalledWith("openAutofillInlineMenu");
         });
@@ -1865,6 +1868,8 @@ describe("AutofillOverlayContentService", () => {
         autofillFieldData,
         pageDetailsMock,
       );
+      // The menu opens only after the focused field's position settles.
+      await new Promise((resolve) => setTimeout(resolve, 400));
 
       expect(sendExtensionMessageSpy).toHaveBeenCalledWith("openAutofillInlineMenu");
       expect(autofillOverlayContentService["mostRecentlyFocusedField"]).toEqual(
@@ -1973,6 +1978,47 @@ describe("AutofillOverlayContentService", () => {
 
         expect(sendExtensionMessageSpy).toHaveBeenCalledWith("triggerAutofillOverlayReposition");
       });
+    });
+  });
+
+  describe("refreshMostRecentlyFocusedFieldRects", () => {
+    it("forwards the updated geometry when the focused field moved", async () => {
+      const field = mock<ElementWithOpId<FormFieldElement>>({
+        getBoundingClientRect: () => mockRect({ left: 60, top: 50, width: 100, height: 20 }),
+      });
+      autofillOverlayContentService["mostRecentlyFocusedField"] = field;
+      autofillOverlayContentService["focusedFieldData"] = {
+        focusedFieldRects: { top: 1, left: 1, width: 1, height: 1 },
+        focusedFieldStyles: { paddingRight: "0px", paddingLeft: "0px" },
+      };
+
+      const changed = await autofillOverlayContentService["refreshMostRecentlyFocusedFieldRects"]();
+
+      expect(changed).toBe(true);
+      expect(sendExtensionMessageSpy).toHaveBeenCalledWith("updateFocusedFieldRects", {
+        focusedFieldData: expect.objectContaining({
+          focusedFieldRects: { width: 100, height: 20, top: 50, left: 60 },
+        }),
+      });
+    });
+
+    it("does not forward anything when the geometry is unchanged", async () => {
+      const field = mock<ElementWithOpId<FormFieldElement>>({
+        getBoundingClientRect: () => mockRect({ left: 1, top: 1, width: 1, height: 1 }),
+      });
+      autofillOverlayContentService["mostRecentlyFocusedField"] = field;
+      autofillOverlayContentService["focusedFieldData"] = {
+        focusedFieldRects: { top: 1, left: 1, width: 1, height: 1 },
+        focusedFieldStyles: {},
+      };
+
+      const changed = await autofillOverlayContentService["refreshMostRecentlyFocusedFieldRects"]();
+
+      expect(changed).toBe(false);
+      expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+        "updateFocusedFieldRects",
+        expect.anything(),
+      );
     });
   });
 
@@ -2323,6 +2369,7 @@ describe("AutofillOverlayContentService", () => {
         jest.advanceTimersByTime(150);
 
         expect(sendExtensionMessageSpy).toHaveBeenCalledWith("closeAutofillInlineMenu");
+        jest.useRealTimers();
       });
 
       it("finds all focusable tabs if the focusable elements array is not populated", async () => {

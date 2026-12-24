@@ -2181,6 +2181,160 @@ describe("OverlayBackground", () => {
 
         expect(sendResponse).toHaveBeenCalledWith(true);
       });
+
+      it("does not generate a TOTP code for login ciphers when the field is not a TOTP field", async () => {
+        jest.spyOn(overlayBackground as any, "isTotpFieldForCurrentField").mockReturnValue(false);
+        overlayBackground["inlineMenuCiphers"] = new Map([
+          [
+            "inline-menu-cipher-0",
+            mock<CipherView>({
+              type: CipherType.Login,
+              login: {
+                username: "username1",
+                password: "password1",
+                totp: "totp-key",
+                uri: "https://example.com",
+              },
+            }),
+          ],
+        ]);
+
+        await overlayBackground["getInlineMenuCipherData"]();
+
+        expect(totpService.getCode$).not.toHaveBeenCalled();
+      });
+
+      it("generates a TOTP code for login ciphers when the field is a TOTP field", async () => {
+        jest.spyOn(overlayBackground as any, "isTotpFieldForCurrentField").mockReturnValue(true);
+        overlayBackground["inlineMenuCiphers"] = new Map([
+          [
+            "inline-menu-cipher-0",
+            mock<CipherView>({
+              type: CipherType.Login,
+              login: {
+                username: "username1",
+                password: "password1",
+                totp: "totp-key",
+                uri: "https://example.com",
+              },
+            }),
+          ],
+        ]);
+
+        await overlayBackground["getInlineMenuCipherData"]();
+
+        expect(totpService.getCode$).toHaveBeenCalledWith("totp-key");
+      });
+
+      it("reuses a built cipher data set while the candidate ciphers are unchanged", async () => {
+        overlayBackground["inlineMenuCiphers"] = new Map([
+          [
+            "inline-menu-cipher-0",
+            mock<CipherView>({
+              type: CipherType.Login,
+              login: {
+                username: "username1",
+                password: "password1",
+                uri: "https://example.com",
+              },
+            }),
+          ],
+        ]);
+
+        const firstBuild = await overlayBackground["getInlineMenuCipherData"]();
+        const secondBuild = await overlayBackground["getInlineMenuCipherData"]();
+
+        expect(secondBuild).toBe(firstBuild);
+      });
+
+      it("rebuilds the cipher data when the focused field changes without a cipher refresh", async () => {
+        overlayBackground["inlineMenuCiphers"] = new Map([
+          [
+            "inline-menu-cipher-0",
+            mock<CipherView>({
+              type: CipherType.Login,
+              login: {
+                username: "username1",
+                password: "password1",
+                uri: "https://example.com",
+              },
+            }),
+          ],
+        ]);
+
+        // The field is not known yet: the build filters every login candidate out.
+        const unknownField = createFocusedFieldDataMock();
+        (unknownField as any).inlineMenuFillType = CipherType.Card;
+        overlayBackground["focusedFieldData"] = unknownField;
+        const emptyBuild = await overlayBackground["getInlineMenuCipherData"]();
+        expect(emptyBuild).toHaveLength(0);
+
+        // The login field arrives later; the cached empty build must not be served.
+        const loginField = createFocusedFieldDataMock();
+        (loginField as any).inlineMenuFillType = CipherType.Login;
+        overlayBackground["focusedFieldData"] = loginField;
+        const filledBuild = await overlayBackground["getInlineMenuCipherData"]();
+
+        expect(filledBuild.length).toBeGreaterThan(0);
+        expect(filledBuild).not.toBe(emptyBuild);
+      });
+    });
+
+    describe("updateFocusedFieldRects message handler", () => {
+      it("updates the geometry of the focused field when the sender owns it", async () => {
+        const tab = createChromeTabMock({ id: 2 });
+        const sender = mock<chrome.runtime.MessageSender>({ tab, frameId: 0 });
+        sendMockExtensionMessage(
+          {
+            command: "updateFocusedFieldData",
+            focusedFieldData: createFocusedFieldDataMock({ tabId: 2, frameId: 0 }),
+          },
+          sender,
+        );
+        await flushPromises();
+
+        const focusedFieldRects = { top: 30, left: 40, width: 50, height: 60 };
+        sendMockExtensionMessage(
+          {
+            command: "updateFocusedFieldRects",
+            focusedFieldData: createFocusedFieldDataMock({
+              tabId: 2,
+              frameId: 0,
+              focusedFieldRects,
+            }),
+          },
+          sender,
+        );
+        await flushPromises();
+
+        expect(overlayBackground["focusedFieldData"].focusedFieldRects).toEqual(focusedFieldRects);
+      });
+
+      it("ignores updates from a tab that does not own the focused field", async () => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({ tabId: 2, frameId: 0 });
+        const sender = mock<chrome.runtime.MessageSender>({
+          tab: createChromeTabMock({ id: 9 }),
+          frameId: 0,
+        });
+
+        sendMockExtensionMessage(
+          {
+            command: "updateFocusedFieldRects",
+            focusedFieldData: createFocusedFieldDataMock({
+              focusedFieldRects: { top: 99, left: 99, width: 9, height: 9 },
+            }),
+          },
+          sender,
+        );
+        await flushPromises();
+
+        expect(overlayBackground["focusedFieldData"].focusedFieldRects).toEqual({
+          top: 1,
+          left: 2,
+          height: 3,
+          width: 4,
+        });
+      });
     });
 
     describe("updateFocusedFieldData message handler", () => {

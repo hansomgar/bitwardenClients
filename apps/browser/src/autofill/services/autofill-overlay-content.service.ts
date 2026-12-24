@@ -1015,6 +1015,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
 
     await this.updateIsFieldCurrentlyFocused(true);
     await this.updateMostRecentlyFocusedField(formFieldElement);
+    // Wait for any focus-triggered scroll or layout animation to settle before opening, so the
+    // menu is shown once at its final position instead of appearing offset and being corrected.
+    await this.settleFocusedFieldBeforeOpen();
     await this.sendExtensionMessage("openAutofillInlineMenu");
   }
 
@@ -1805,8 +1808,89 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    * repositioning of existing overlay elements.
    */
   private handleOverlayRepositionEvent = async () => {
+    // The page may have moved the field since it was focused (scroll, window resize, a layout
+    // shift). Refresh the rects first: the background positions the overlay from them, and stale
+    // rects are what leave the button and list offset from the field until the next focus.
+    await this.refreshMostRecentlyFocusedFieldRects();
     await this.sendExtensionMessage("triggerAutofillOverlayReposition");
   };
+
+  /**
+   * Waits for the focused field's position to stop moving before the inline menu is opened. A
+   * focus can start a scroll (scroll-into-view) and login pages animate their card into place;
+   * opening against a moving field made the menu appear offset and then get corrected.
+   */
+  private async settleFocusedFieldBeforeOpen() {
+    const field = this.mostRecentlyFocusedField;
+    if (!field || !this.focusedFieldData) {
+      return;
+    }
+
+    const rect = () => {
+      const { width, height, top, left } = field.getBoundingClientRect();
+      return { width, height, top, left };
+    };
+    const rectsAreEqual = (
+      first: { width: number; height: number; top: number; left: number },
+      second: { width: number; height: number; top: number; left: number },
+    ) =>
+      first.width === second.width &&
+      first.height === second.height &&
+      first.top === second.top &&
+      first.left === second.left;
+
+    let previous = rect();
+    let stableChecks = 0;
+    for (const interval of [50, 50, 100, 100, 150, 150]) {
+      await new Promise((resolve) => globalThis.setTimeout(resolve, interval));
+      const current = rect();
+      if (rectsAreEqual(previous, current)) {
+        stableChecks += 1;
+        if (stableChecks >= 2) {
+          break;
+        }
+      } else {
+        stableChecks = 0;
+        previous = current;
+      }
+    }
+
+    await this.refreshMostRecentlyFocusedFieldRects();
+  }
+
+  /**
+   * Re-measures the most recently focused field and forwards the new geometry to the background.
+   *
+   * @returns whether the geometry actually changed
+   */
+  private async refreshMostRecentlyFocusedFieldRects(): Promise<boolean> {
+    const field = this.mostRecentlyFocusedField;
+    const focusedFieldData = this.focusedFieldData;
+    if (!field || !focusedFieldData) {
+      return false;
+    }
+
+    const { width, height, top, left } = field.getBoundingClientRect();
+    const previousRects = focusedFieldData.focusedFieldRects;
+    if (
+      previousRects?.width === width &&
+      previousRects?.height === height &&
+      previousRects?.top === top &&
+      previousRects?.left === left
+    ) {
+      return false;
+    }
+
+    this.focusedFieldData = {
+      ...focusedFieldData,
+      focusedFieldRects: { width, height, top, left },
+    };
+    await this.sendExtensionMessage("updateFocusedFieldRects", {
+      focusedFieldData: this.focusedFieldData,
+    });
+
+    return true;
+  }
 
   /**
    * Sets up listeners that facilitate a rebuild of the sub frame offsets
